@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/porter-dark.svg">
-    <img src="assets/porter-dark.svg" alt="Porter" width="360">
-  </picture>
+  <img src="assets/porter.svg" alt="Porter" width="128">
 </p>
 
 <p align="center">
