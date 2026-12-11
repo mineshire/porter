@@ -100,7 +100,7 @@ mod tests {
 
     #[test]
     fn refuses_another_product() {
-        assert!(parse(r#"{"product":"reeve","version":"26.1212.2","files":{}}"#).is_err());
+        assert!(parse(r#"{"product":"other","version":"26.1212.2","files":{}}"#).is_err());
         assert!(parse(r#"{"product":"porter","version":"26.1212.2","files":{}}"#).is_ok());
     }
 }
