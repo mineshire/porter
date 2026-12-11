@@ -86,7 +86,7 @@ wanted=""
 if [ -n "$installed" ] && [ -z "${PORTER_FILE:-}" ]; then
   if [ "$version" != latest ]; then
     wanted="$version"
-  elif fetch "$base/latest.json" "$tmp/latest.json"; then
+  elif fetch "$base/latest.json" "$tmp/latest.json" 2>/dev/null; then
     wanted="$(sed -n 's/.*"version" *: *"\([^"]*\)".*/\1/p' "$tmp/latest.json" | head -n 1)"
   fi
 fi
