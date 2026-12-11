@@ -1,5 +1,5 @@
 Server
-  token new <name>               Make a token a client machine uses to connect
-  token list                     Show tokens and which clients are online
+  token new <name>               Make a token for a client machine
+  token list                     List tokens and which clients are online
   token revoke <name>            Delete a token and disconnect its client
-  clients                        Show connected clients, their tunnels and players
+  clients                        Show clients, their tunnels and players

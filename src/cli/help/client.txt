@@ -1,15 +1,11 @@
 Client
   connect <address> --token <token>
-                                 Link this machine to a Porter server
+                                 Link this machine to a server
   add java <hostname> [--to <address>] [--name <name>] [--proxy-protocol]
-                                 Send Java players who join at <hostname> to a
-                                 Minecraft server here (default 127.0.0.1:25565)
+                                 Java tunnel for <hostname> (default to :25565)
   add bedrock <port> [--to <address>] [--name <name>]
-                                 Send Bedrock players on UDP <port> of the server
-                                 to a Minecraft server here (default 127.0.0.1:19132)
+                                 Bedrock tunnel on UDP <port> (default to :19132)
   add udp <port> [--to <address>] [--name <name>]
-                                 Forward UDP <port> of the server to a program here,
-                                 such as Simple Voice Chat (24454) or Plasmo Voice
-                                 (default 127.0.0.1:<port>)
+                                 UDP tunnel, such as Simple Voice Chat on 24454
   remove <name>                  Remove a tunnel
   tunnels                        List tunnels with players and traffic
