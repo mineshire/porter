@@ -1,6 +1,6 @@
 [package]
 name = "porter"
-version = "26.1212.2"
+version = "26.1212.3"
 edition = "2021"
 license = "Apache-2.0"
 description = "Self-hosted reverse proxy for Minecraft servers"
