@@ -1,7 +1,6 @@
 #!/bin/sh
 set -eu
 
-REPO="mineshire/porter"
 BIN="/usr/local/bin/porter"
 UNIT="/etc/systemd/system/porter.service"
 CONFIG="/etc/porter/porter.json"
@@ -19,7 +18,7 @@ for arg in "$@"; do
 done
 
 [ "$(uname -s)" = "Linux" ] || fail "this installer is for Linux"
-[ "$(id -u)" -eq 0 ] || fail "run it as root: curl -fsSL <installer url> | sudo sh -s -- --server"
+[ "$(id -u)" -eq 0 ] || fail "run it as root: curl -fsSL https://mineshire.com/p/install.sh | sudo sh -s -- --server"
 command -v systemctl >/dev/null 2>&1 || fail "systemd is required"
 command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is required"
 
@@ -44,9 +43,9 @@ esac
 version="${PORTER_VERSION:-latest}"
 version="${version#P}"
 if [ "$version" = latest ]; then
-  base="https://github.com/$REPO/releases/latest/download"
+  base="https://cargo.mineshire.com/porter"
 else
-  base="https://github.com/$REPO/releases/download/P$version"
+  base="https://cargo.mineshire.com/porter/P$version"
 fi
 file="porter-linux-$arch"
 

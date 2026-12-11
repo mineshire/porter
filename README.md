@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/porter-dark.svg">
-    <img src="assets/porter-light.svg" alt="Porter" width="360">
+    <img src="assets/porter-dark.svg" alt="Porter" width="360">
   </picture>
 </p>
 
@@ -11,63 +11,44 @@
 
 ---
 
-Got a Minecraft server at home, on a Raspberry Pi or an old PC, and a cheap VPS with a public address? Porter joins the two. Players connect to the VPS, and Porter carries their traffic down to your server. Nothing gets opened on your home router.
+It is a ready-to-use infrastructure that allows you to easily set up a reverse proxy infrastructure within your own ecosystem. You can install it on a VPS or any device with a public IP address and set it up on your local device to create a bridge between them.
 
-It's one small Rust binary. You pick its role when you install it.
-
-- **server** runs on the VPS. Players connect here.
-- **client** runs next to Minecraft. It dials out to the server and keeps that link open.
-
-## What it handles
-
-- **Java Edition**, routed by the address the player typed. One port 25565 on the VPS can serve several Minecraft servers, each behind its own hostname.
-- **Bedrock Edition**, routed by UDP port.
-- **Other UDP traffic**, such as Simple Voice Chat (24454) or Plasmo Voice.
-- **PROXY protocol v2** for Java tunnels, so your server sees each player's real IP instead of Porter's.
-
-The client keeps a few data connections open ahead of time, so a joining player doesn't wait on an extra round trip. Every player gets their own TCP stream with `TCP_NODELAY` on.
-
-## Requirements
-
-- Linux on x86_64 or arm64 (aarch64), with systemd
-- root access on both machines
-- on the VPS: ports 7835 TCP and UDP (for clients) and 25565 TCP (for Java players) reachable from outside
-
-Windows isn't supported yet.
+- **server** runs on the VPS
+- **client** runs next to Minecraft. Your own local device.
 
 ## Install
 
-Run this on the VPS:
+Run this command on your VPS:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/mineshire/porter/main/install.sh | sudo sh -s -- --server
+curl -fsSL https://mineshire.com/p/install.sh | sudo sh -s -- --server
 ```
 
-And this on the machine running Minecraft:
+Run this command on the device that runs your Minecraft server:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/mineshire/porter/main/install.sh | sudo sh -s -- --client
+curl -fsSL https://mineshire.com/p/install.sh | sudo sh -s -- --client
 ```
 
-Leave out `--server` or `--client` and the script just asks. It downloads the right build for your processor, checks its SHA-256, installs it to `/usr/local/bin/porter` and starts a `porter` systemd service. If ufw or firewalld is active on the server, it offers to open the ports for you. Your provider's own firewall (the one in their web panel) still needs those ports opened by hand.
+If you do not add `--server` or `--client`, the installer asks you which one you want. It downloads the correct build for your processor, verifies its SHA-256, installs it to `/usr/local/bin/porter` and starts the `porter` systemd service. If ufw or firewalld is active on the server, it can open the required ports for you. If your provider has its own firewall in its panel, you need to open the ports there yourself.
 
-To pin a version, set `PORTER_VERSION`, for example `PORTER_VERSION=P26.1212.1`. Running the installer again on a machine that already has Porter updates it and keeps your settings.
+You can install a specific version with `PORTER_VERSION`, for example `PORTER_VERSION=P26.1212.1`. Running the installer again on a device that already has Porter updates it and keeps your settings.
 
 ## Quick start
 
-**1. Make a token on the server**
+**1. Create a token on the server**
 
 ```sh
 sudo porter token new home
 ```
 
-**2. Link the client**
+**2. Connect the client to the server**
 
 ```sh
 sudo porter connect your-vps.example.com --token <token>
 ```
 
-The port defaults to 7835.
+If you do not write a port, 7835 is used.
 
 **3. Add a tunnel on the client**
 
@@ -75,18 +56,18 @@ The port defaults to 7835.
 sudo porter add java play.example.com
 ```
 
-Point `play.example.com` at your VPS in DNS and players can join with that address. By default traffic goes to `127.0.0.1:25565`; use `--to` for anything else.
+Point `play.example.com` to your VPS in your DNS settings, and players can join with that address. Traffic goes to `127.0.0.1:25565` by default. You can change it with `--to`.
 
-Bedrock and voice chat work the same way:
+Bedrock and voice chat are added in the same way:
 
 ```sh
 sudo porter add bedrock 19132
 sudo porter add udp 24454 --name voice
 ```
 
-UDP ports used by Bedrock and `add udp` tunnels need opening in the VPS firewall too.
+The UDP ports of Bedrock and `add udp` tunnels must also be open in the firewall of your VPS.
 
-**4. Check it**
+**4. Check the connection**
 
 ```sh
 porter status
@@ -94,7 +75,7 @@ porter status
 
 ## Commands
 
-Available on both roles:
+Commands that work on both sides:
 
 | Command | What it does |
 |---|---|
@@ -106,7 +87,7 @@ Available on both roles:
 | `porter version` | Show the version |
 | `porter help` | Show help |
 
-Server only:
+Commands that work only on the server:
 
 | Command | What it does |
 |---|---|
@@ -115,7 +96,7 @@ Server only:
 | `porter token revoke <name>` | Delete a token and disconnect its client |
 | `porter clients` | Show connected clients, their tunnels and players |
 
-Client only:
+Commands that work only on the client:
 
 | Command | What it does |
 |---|---|
@@ -126,11 +107,11 @@ Client only:
 | `porter remove <name>` | Remove a tunnel |
 | `porter tunnels` | List tunnels with players and traffic |
 
-Settings live in `/etc/porter/porter.json`.
+Settings are stored in `/etc/porter/porter.json`.
 
 ### About `--proxy-protocol`
 
-With this flag, Porter puts a PROXY protocol v2 header in front of each Java connection. Your Minecraft server (or the proxy in front of it) has to be set to accept that header. If it isn't, players won't be able to join.
+This flag adds a PROXY protocol v2 header to every Java connection, so your Minecraft server receives the real IP address of each player. Your Minecraft server, or the proxy in front of it, must be configured to accept this header. Otherwise players cannot join.
 
 ## Building from source
 
@@ -146,9 +127,3 @@ cargo build --release --target x86_64-unknown-linux-musl
 CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
   cargo build --release --target aarch64-unknown-linux-musl
 ```
-
-To install a binary you built yourself, drop it next to `install.sh` as `porter-linux-x86_64` or `porter-linux-aarch64` and run `sudo sh install.sh` in that folder. The script uses the local file instead of downloading one.
-
-## License
-
-Porter is licensed under the [Apache License 2.0](LICENSE).
