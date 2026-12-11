@@ -10,6 +10,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
+pub const TEST: Option<&str> = option_env!("PORTER_TEST_VERSION");
+const TEST_NOTE: &str = "this is a test build, which never updates itself. Go back to a release with: curl -fsSL https://mineshire.com/p/install.sh | sudo sh";
+
+pub fn shown() -> String {
+    match TEST {
+        Some(test) => format!("PT{test}"),
+        None => format!("P{CURRENT}"),
+    }
+}
 const INSTALLED: &str = "/usr/local/lib/porter/";
 const FIRST_CHECK: Duration = Duration::from_secs(60);
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
@@ -29,6 +38,9 @@ fn folder(program: &Path) -> Result<PathBuf, String> {
 }
 
 pub fn stage() -> Result<Option<Ready>, String> {
+    if TEST.is_some() {
+        return Err(TEST_NOTE.into());
+    }
     let program = program()?;
     let dir = folder(&program)?;
     let list = dir.join("latest.json.part");
@@ -115,6 +127,10 @@ pub fn players(status: &Value) -> u64 {
 }
 
 pub async fn watch(players: Arc<dyn Fn() -> u64 + Send + Sync>) {
+    if TEST.is_some() {
+        eprintln!("Automatic updates are off: {TEST_NOTE}");
+        return;
+    }
     let installed = program().is_ok_and(|p| p.starts_with(INSTALLED));
     if !installed {
         eprintln!("Automatic updates are off: Porter is not in {INSTALLED}. Run the installer again to turn them on.");

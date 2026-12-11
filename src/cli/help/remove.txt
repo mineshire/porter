@@ -1,0 +1,3 @@
+porter remove <name>
+
+Removes a tunnel. See the names with porter tunnels.

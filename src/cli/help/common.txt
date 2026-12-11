@@ -1,15 +1,4 @@
-Porter, a self-hosted reverse proxy for Minecraft servers.
-
-Usage: porter <command> [options]
-
-The installing account and the porter group need no sudo, except for uninstall.
-
-Everywhere
-  init server|client [--force]   Set this machine up as the server or a client
-  status                         Show the connection, tunnels and players
-  logs [--follow]                Show the log
-  update [--now]                 Update now (also automatic when nobody plays)
-  uninstall [--keep-settings]    Remove Porter and all its data (asks first)
-  run                            Run in the foreground (systemd does this)
-  version                        Show the version
-  help                           Show this help
+  logs        Show Porter's log
+  update      Install the newest version now
+  version     Show the version
+  uninstall   Remove Porter (needs sudo, asks first)

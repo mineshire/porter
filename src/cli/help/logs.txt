@@ -1,0 +1,4 @@
+porter logs [--follow]
+
+Shows the last 200 lines of Porter's log. With --follow it keeps showing new
+lines until Ctrl+C.

@@ -1,5 +1,6 @@
 mod args;
 mod client;
+mod manual;
 mod server;
 mod show;
 mod system;
@@ -7,21 +8,26 @@ mod update;
 
 use crate::config::{self, ClientConfig, Config, ServerConfig};
 
-const COMMON: &str = include_str!("help/common.txt");
-const SERVER: &str = include_str!("help/server.txt");
-const CLIENT: &str = include_str!("help/client.txt");
-
 pub fn run(args: &[String]) -> i32 {
     let rest = args.get(1..).unwrap_or_default();
     let outcome = match args.first().map(String::as_str) {
         Some("version" | "--version" | "-v") => {
-            println!("porter P{}", env!("CARGO_PKG_VERSION"));
+            println!("porter {}", crate::update::shown());
             Ok(())
         }
-        Some("help" | "--help" | "-h") | None => {
-            print!("{}", help());
-            Ok(())
-        }
+        Some("help" | "--help" | "-h") | None => match rest.first() {
+            None => {
+                print!("{}", manual::menu());
+                Ok(())
+            }
+            Some(name) => match manual::topic(name) {
+                Some(text) => {
+                    print!("{text}");
+                    Ok(())
+                }
+                None => Err(format!("There is no command called {name}. See them all with: porter help")),
+            },
+        },
         Some("run") => daemon(),
         Some("init") => init(rest),
         Some("status") => show::status(),
@@ -31,7 +37,7 @@ pub fn run(args: &[String]) -> i32 {
         Some(command @ ("token" | "clients")) => server::run(command, rest),
         Some(command @ ("connect" | "add" | "remove" | "tunnels")) => client::run(command, rest),
         Some(other) => {
-            eprintln!("Unknown command: {other}\n\n{}", help());
+            eprintln!("Unknown command: {other}\n\n{}", manual::menu());
             return 2;
         }
     };
@@ -41,14 +47,6 @@ pub fn run(args: &[String]) -> i32 {
             eprintln!("{error}");
             1
         }
-    }
-}
-
-fn help() -> String {
-    match config::load() {
-        Ok(Config::Server(_)) => format!("{COMMON}\n{SERVER}"),
-        Ok(Config::Client(_)) => format!("{COMMON}\n{CLIENT}"),
-        Err(_) => format!("{COMMON}\n{SERVER}\n{CLIENT}"),
     }
 }
 

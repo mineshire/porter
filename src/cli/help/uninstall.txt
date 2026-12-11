@@ -1,0 +1,4 @@
+sudo porter uninstall [--keep-settings]
+
+Removes Porter after asking [y/N]. The settings, tokens and tunnels are
+deleted too, unless --keep-settings is given.

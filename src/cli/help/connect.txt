@@ -1,0 +1,7 @@
+porter connect <address> --token <token>
+
+Links this machine to your Porter server. Make the token on the server with
+porter token new <name>. Without a port in the address, 7835 is used.
+
+Example:
+  porter connect 203.0.113.10 --token <token>

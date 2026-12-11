@@ -1,5 +1,3 @@
-Server
-  token new <name>               Make a token for a client machine
-  token list                     List tokens and which clients are online
-  token revoke <name>            Delete a token and disconnect its client
-  clients                        Show clients, their tunnels and players
+  token       Make, list or revoke tokens for client machines
+  clients     Show connected clients with their tunnels and players
+  status      Show the clients, tunnels and players

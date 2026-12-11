@@ -1,0 +1,1 @@
+  init        Set this machine up as the server or a client

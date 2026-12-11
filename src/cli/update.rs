@@ -12,7 +12,7 @@ pub fn run(rest: &[String]) -> Result<(), String> {
         return Err("Porter isn't running. Update it with sudo: sudo porter update".into());
     }
     let Some(ready) = update::stage().map_err(|e| format!("Update failed: {e}"))? else {
-        println!("Porter P{} is the newest version.", update::CURRENT);
+        println!("Porter {} is the newest version.", update::shown());
         return Ok(());
     };
     let version = ready.version.clone();
@@ -29,7 +29,7 @@ fn through_service(now: bool) -> Result<(), String> {
     }
     match answer["updated"].as_str() {
         Some(version) => println!("Updated to P{version}. Porter restarts by itself."),
-        None => println!("Porter P{} is the newest version.", update::CURRENT),
+        None => println!("Porter {} is the newest version.", update::shown()),
     }
     Ok(())
 }

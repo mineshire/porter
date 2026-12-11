@@ -1,0 +1,3 @@
+porter run
+
+Runs Porter in the foreground. systemd does this; you don't need to.

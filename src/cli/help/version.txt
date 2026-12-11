@@ -1,0 +1,3 @@
+porter version
+
+Shows the installed version.

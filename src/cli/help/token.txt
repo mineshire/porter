@@ -1,0 +1,7 @@
+porter token new <name>
+porter token list
+porter token revoke <name>
+
+new      Makes a token for a client machine and prints the command to run there
+list     Lists the tokens and which clients are online
+revoke   Deletes a token and disconnects its client

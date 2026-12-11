@@ -1,0 +1,4 @@
+porter status
+
+Shows whether Porter is running, its connection or clients, the tunnels and
+the players.

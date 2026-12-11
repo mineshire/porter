@@ -1,0 +1,4 @@
+porter update [--now]
+
+Installs the newest version now. Porter also updates itself when no players
+are connected. With players online it stops, unless --now is given.
