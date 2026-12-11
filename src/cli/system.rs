@@ -1,5 +1,6 @@
 use super::args;
 use crate::paths;
+use std::io::{BufRead, Write};
 use std::process::Command;
 
 const UNIT: &str = "/etc/systemd/system/porter.service";
@@ -31,12 +32,22 @@ pub fn logs(rest: &[String]) -> Result<(), String> {
 pub fn uninstall(rest: &[String]) -> Result<(), String> {
     let args = args::parse(rest, &[], &["keep-settings"])?;
     if !is_root() {
-        return Err("Run it with sudo.".into());
+        return Err("Run it with sudo: sudo porter uninstall".into());
+    }
+    let keep = args.flag("keep-settings");
+    let question = if keep {
+        "Remove Porter? Settings, tokens and tunnels are kept. [y/N] "
+    } else {
+        "Remove Porter and delete all its settings, tokens and tunnels? [y/N] "
+    };
+    if !confirmed(question) {
+        println!("Nothing was removed.");
+        return Ok(());
     }
     let _ = Command::new("systemctl").args(["disable", "--now", "porter"]).status();
     let _ = std::fs::remove_file(UNIT);
     let _ = Command::new("systemctl").arg("daemon-reload").status();
-    if !args.flag("keep-settings") {
+    if !keep {
         if let Some(dir) = paths::config().parent() {
             let _ = std::fs::remove_dir_all(dir);
         }
@@ -50,4 +61,14 @@ pub fn uninstall(rest: &[String]) -> Result<(), String> {
     let _ = std::fs::remove_dir_all(PROGRAM_DIR);
     println!("Porter is removed.");
     Ok(())
+}
+
+fn confirmed(question: &str) -> bool {
+    print!("{question}");
+    let _ = std::io::stdout().flush();
+    let mut answer = String::new();
+    if std::io::stdin().lock().read_line(&mut answer).is_err() {
+        return false;
+    }
+    matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
 }

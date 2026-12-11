@@ -29,7 +29,7 @@ curl -fsSL https://mineshire.com/p/install.sh | sudo sh -s -- --client
 
 If you do not add `--server` or `--client`, the installer asks you which one you want. It downloads the correct build for your processor, verifies its SHA-256, installs it to `/usr/local/bin/porter` and starts the `porter` systemd service. If ufw or firewalld is active on the server, it can open the required ports for you. If your provider has its own firewall in its panel, you need to open the ports there yourself.
 
-You can install a specific version with `PORTER_VERSION`, for example `PORTER_VERSION=P26.1212.1`. Running the installer again on a device that already has Porter updates it and keeps your settings.
+You can install a specific version with `PORTER_VERSION`, for example `PORTER_VERSION=P26.1212.1`. Running the installer again on a device that already has Porter replaces only the program and keeps your settings, tokens and tunnels. If the newest version is already installed, it changes nothing.
 
 The installer adds the account that ran `sudo` to the `porter` group, so every `porter` command except `uninstall` works without `sudo`. Log out and back in once for it to take effect. To let another account use Porter, run `sudo usermod -aG porter <name>`.
 
@@ -81,7 +81,7 @@ Commands that work on both sides:
 | `porter init server\|client [--force]` | Set this machine up as the server or a client |
 | `porter status` | Show the connection, tunnels and players |
 | `porter logs [--follow]` | Show Porter's log |
-| `porter uninstall [--keep-settings]` | Remove Porter from this machine |
+| `porter uninstall [--keep-settings]` | Remove Porter and its settings, tokens and tunnels after asking `[y/N]`; `--keep-settings` keeps them |
 | `porter run` | Run in the foreground (systemd does this) |
 | `porter version` | Show the version |
 | `porter help` | Show help |

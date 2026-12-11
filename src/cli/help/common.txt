@@ -8,7 +8,8 @@ Everywhere
   init server|client [--force]   Set this machine up as the server or a client
   status                         Show the connection, tunnels and players
   logs [--follow]                Show Porter's log
-  uninstall [--keep-settings]    Remove Porter from this machine
+  uninstall [--keep-settings]    Remove Porter and, unless --keep-settings is given,
+                                 its settings, tokens and tunnels (asks first)
   update [--now]                 Install the newest version now (Porter also updates
                                  itself when no players are connected)
   run                            Run Porter in the foreground (systemd does this)

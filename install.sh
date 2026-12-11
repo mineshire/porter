@@ -30,7 +30,14 @@ case "$(uname -m)" in
   *) fail "unsupported processor: $(uname -m)" ;;
 esac
 
-if [ -z "$role" ] && [ -f "$CONFIG" ]; then
+current=""
+if [ -f "$CONFIG" ]; then
+  current="$(sed -n 's/.*"role" *: *"\([a-z]*\)".*/\1/p' "$CONFIG" | head -n 1)"
+fi
+if [ -n "$current" ]; then
+  if [ -n "$role" ] && [ "$role" != "$current" ]; then
+    fail "this machine is already the Porter $current; to switch roles remove it first with: sudo porter uninstall"
+  fi
   role=keep
 fi
 if [ -z "$role" ] && [ -r /dev/tty ]; then
@@ -71,7 +78,26 @@ case "$0" in
     fi
     ;;
 esac
-if [ -n "${PORTER_FILE:-}" ]; then
+installed=""
+if [ "$role" = keep ] && [ -x "$BIN" ] && [ "$(readlink "$LINK" 2>/dev/null)" = "$BIN" ]; then
+  installed="$("$BIN" version 2>/dev/null | cut -d ' ' -f 2)"
+fi
+wanted=""
+if [ -n "$installed" ] && [ -z "${PORTER_FILE:-}" ]; then
+  if [ "$version" != latest ]; then
+    wanted="$version"
+  elif fetch "$base/latest.json" "$tmp/latest.json"; then
+    wanted="$(sed -n 's/.*"version" *: *"\([^"]*\)".*/\1/p' "$tmp/latest.json" | head -n 1)"
+  fi
+fi
+uptodate=no
+if [ -n "$wanted" ] && [ "$installed" = "P$wanted" ]; then
+  uptodate=yes
+fi
+
+if [ "$uptodate" = yes ]; then
+  :
+elif [ -n "${PORTER_FILE:-}" ]; then
   [ -f "$PORTER_FILE" ] || fail "PORTER_FILE does not exist: $PORTER_FILE"
   say "Using $PORTER_FILE..."
   cp "$PORTER_FILE" "$tmp/porter"
@@ -83,13 +109,14 @@ else
   actual="$(sha256sum "$tmp/porter" | cut -d ' ' -f 1)"
   [ "$expected" = "$actual" ] || fail "the download is damaged (checksum mismatch), try again"
 fi
-chmod 0755 "$tmp/porter"
-"$tmp/porter" version >/dev/null 2>&1 || fail "this Porter build does not run on this machine ($arch)"
-
-mkdir -p "$DIR"
-install -m 0755 "$tmp/porter" "$BIN.new"
-mv -f "$BIN.new" "$BIN"
-ln -sfn "$BIN" "$LINK"
+if [ "$uptodate" = no ]; then
+  chmod 0755 "$tmp/porter"
+  "$tmp/porter" version >/dev/null 2>&1 || fail "this Porter build does not run on this machine ($arch)"
+  mkdir -p "$DIR"
+  install -m 0755 "$tmp/porter" "$BIN.new"
+  mv -f "$BIN.new" "$BIN"
+  ln -sfn "$BIN" "$LINK"
+fi
 
 if [ "$role" != keep ]; then
   "$BIN" init "$role"
@@ -174,7 +201,11 @@ fi
 
 systemctl daemon-reload
 systemctl enable porter >/dev/null 2>&1
-systemctl restart porter
+if [ "$uptodate" = yes ]; then
+  systemctl start porter
+else
+  systemctl restart porter
+fi
 
 case "$role" in
   server)
@@ -195,7 +226,14 @@ case "$role" in
     say "Next, link it to your server: porter connect <server address> --token <token>"
     ;;
   keep)
-    say "Porter is updated to $("$BIN" version | cut -d ' ' -f 2)."
+    now="$("$BIN" version | cut -d ' ' -f 2)"
+    if [ "$uptodate" = yes ]; then
+      say "Porter $now is already the newest version. Settings, tokens and tunnels are unchanged."
+    elif [ -n "$installed" ] && [ "$installed" != "$now" ]; then
+      say "Porter is updated from $installed to $now. Settings, tokens and tunnels are kept."
+    else
+      say "Porter $now is installed. Settings, tokens and tunnels are kept."
+    fi
     ;;
 esac
 
