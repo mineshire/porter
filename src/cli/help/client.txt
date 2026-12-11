@@ -1,5 +1,0 @@
-  connect     Link this machine to your Porter server
-  status      Show the connection, tunnels and players
-  add         Add a tunnel for Java, Bedrock or another UDP port
-  tunnels     List tunnels with players and traffic
-  remove      Remove a tunnel

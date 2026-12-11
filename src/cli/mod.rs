@@ -28,6 +28,13 @@ pub fn run(args: &[String]) -> i32 {
                 None => Err(format!("There is no command called {name}. See them all with: porter help")),
             },
         },
+        Some(command) if rest.iter().any(|a| a == "--help" || a == "-h") => match manual::topic(command) {
+            Some(text) => {
+                print!("{text}");
+                Ok(())
+            }
+            None => Err(format!("There is no command called {command}. See them all with: porter help")),
+        },
         Some("run") => daemon(),
         Some("init") => init(rest),
         Some("status") => show::status(),

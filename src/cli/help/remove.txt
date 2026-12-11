@@ -1,3 +1,11 @@
-porter remove <name>
+Remove a tunnel
 
-Removes a tunnel. See the names with porter tunnels.
+Usage: porter remove <name>
+
+Arguments:
+  <name>
+      The tunnel's name, as porter tunnels shows it
+
+Examples:
+  porter remove play.example.com
+  porter remove voice

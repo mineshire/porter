@@ -1,0 +1,27 @@
+Usage: porter <command> [options]
+
+Commands:
+  connect     Link this machine to your Porter server
+  add         Add a tunnel for Java, Bedrock or another UDP port
+  remove      Remove a tunnel
+  tunnels     List tunnels with players and traffic
+  status      Show the connection, tunnels and players
+  logs        Show Porter's log
+  update      Install the newest version now
+  version     Show the version
+  uninstall   Remove Porter (needs sudo, asks first)
+  help        Show this help, or the help of a command
+
+Options:
+  -h, --help
+      Show help (porter <command> --help shows the help of a command)
+  -v, --version
+      Show the version
+
+Examples:
+  porter connect 203.0.113.10 --token <token>
+  porter add java play.example.com
+  porter add bedrock 19132
+  porter add udp 24454 --name voice
+  porter tunnels
+  porter help add

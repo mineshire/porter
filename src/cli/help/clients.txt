@@ -1,3 +1,6 @@
-porter clients
+Show connected clients with their tunnels and players
 
-Shows the connected client machines with their tunnels and players.
+Usage: porter clients
+
+Examples:
+  porter clients

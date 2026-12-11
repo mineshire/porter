@@ -1,22 +1,32 @@
-porter add java <hostname> [--to <address>] [--name <name>] [--proxy-protocol]
-porter add bedrock <port> [--to <address>] [--name <name>]
-porter add udp <port> [--to <address>] [--name <name>]
+Add a tunnel for Java, Bedrock or another UDP port
 
-java      Java players who join at <hostname> reach a Minecraft server here.
-          Point the hostname's DNS A record at the server.
-bedrock   Bedrock players on UDP <port> of the server reach a server here.
-udp       Forwards UDP <port> of the server to a program here, such as
-          Simple Voice Chat (24454) or Plasmo Voice.
+Usage:
+  porter add java <hostname> [options]
+  porter add bedrock <port> [options]
+  porter add udp <port> [options]
+
+Kinds:
+  java <hostname>
+      Java players who join at <hostname> reach a Minecraft server here.
+      Point the hostname's DNS A record at the server
+  bedrock <port>
+      Bedrock players on UDP <port> of the server reach a server here
+  udp <port>
+      Forwards UDP <port> of the server to a program here, such as
+      Simple Voice Chat (24454) or Plasmo Voice
 
 Options:
-  --to <address>     Where the traffic goes on this machine. Default for java
-                     127.0.0.1:25565, bedrock 127.0.0.1:19132, udp 127.0.0.1:<port>
-  --name <name>      The tunnel's name. Default: the hostname, bedrock-<port>
-                     or udp-<port>
-  --proxy-protocol   Java only: send the player's real address with PROXY
-                     protocol v2. The Minecraft server must be set to accept it.
+  --to <address>
+      Where the traffic goes on this machine
+      [default: java 127.0.0.1:25565, bedrock 127.0.0.1:19132, udp 127.0.0.1:<port>]
+  --name <name>
+      The tunnel's name [default: the hostname, bedrock-<port> or udp-<port>]
+  --proxy-protocol
+      Java only: send the player's real address with PROXY protocol v2.
+      The Minecraft server must be set to accept it
 
 Examples:
   porter add java play.example.com
+  porter add java survival.example.com --to 127.0.0.1:25566
   porter add bedrock 19132
   porter add udp 24454 --name voice

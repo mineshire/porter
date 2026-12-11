@@ -1,5 +1,16 @@
-porter init server|client [--force]
+Set this machine up as the server or a client. The installer does this
 
-Sets this machine up as the server (the machine players connect to) or a
-client (the machine running Minecraft). The installer does this for you.
---force switches the role and deletes the current settings.
+Usage: porter init <role> [options]
+
+Arguments:
+  <role>
+      server (the machine players connect to) or client (the machine
+      running Minecraft)
+
+Options:
+  --force
+      Switch to the other role and delete the current settings
+
+Examples:
+  porter init server
+  porter init client --force

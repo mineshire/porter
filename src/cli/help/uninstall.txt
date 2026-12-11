@@ -1,4 +1,11 @@
-sudo porter uninstall [--keep-settings]
+Remove Porter from this machine after asking [y/N]
 
-Removes Porter after asking [y/N]. The settings, tokens and tunnels are
-deleted too, unless --keep-settings is given.
+Usage: sudo porter uninstall [options]
+
+Options:
+  --keep-settings
+      Keep the settings, tokens and tunnels for a later install
+
+Examples:
+  sudo porter uninstall
+  sudo porter uninstall --keep-settings

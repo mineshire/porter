@@ -1,4 +1,12 @@
-porter update [--now]
+Install the newest version now. Porter also updates itself when no players
+are connected
 
-Installs the newest version now. Porter also updates itself when no players
-are connected. With players online it stops, unless --now is given.
+Usage: porter update [options]
+
+Options:
+  --now
+      Update even while players are connected (they are disconnected)
+
+Examples:
+  porter update
+  porter update --now

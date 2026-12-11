@@ -1,7 +1,19 @@
-porter token new <name>
-porter token list
-porter token revoke <name>
+Make, list or revoke tokens for client machines
 
-new      Makes a token for a client machine and prints the command to run there
-list     Lists the tokens and which clients are online
-revoke   Deletes a token and disconnects its client
+Usage:
+  porter token new <name>
+  porter token list
+  porter token revoke <name>
+
+Commands:
+  new <name>
+      Make a token for a client machine and print the command to run there
+  list
+      List the tokens and which clients are online
+  revoke <name>
+      Delete a token and disconnect its client
+
+Examples:
+  porter token new home
+  porter token list
+  porter token revoke home

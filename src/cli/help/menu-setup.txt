@@ -1,0 +1,19 @@
+Usage: porter <command> [options]
+
+Commands:
+  init        Set this machine up as the server or a client
+  logs        Show Porter's log
+  update      Install the newest version now
+  version     Show the version
+  uninstall   Remove Porter (needs sudo, asks first)
+  help        Show this help, or the help of a command
+
+Options:
+  -h, --help
+      Show help (porter <command> --help shows the help of a command)
+  -v, --version
+      Show the version
+
+Examples:
+  porter init server
+  porter init client

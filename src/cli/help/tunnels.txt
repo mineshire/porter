@@ -1,3 +1,6 @@
-porter tunnels
+List tunnels with players and traffic
 
-Lists this machine's tunnels with the players on each and the traffic in and out.
+Usage: porter tunnels
+
+Examples:
+  porter tunnels

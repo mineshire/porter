@@ -1,4 +1,11 @@
-porter logs [--follow]
+Show Porter's log
 
-Shows the last 200 lines of Porter's log. With --follow it keeps showing new
-lines until Ctrl+C.
+Usage: porter logs [options]
+
+Options:
+  --follow
+      Keep showing new lines until Ctrl+C [default: the last 200 lines]
+
+Examples:
+  porter logs
+  porter logs --follow

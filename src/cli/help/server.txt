@@ -1,3 +1,0 @@
-  token       Make, list or revoke tokens for client machines
-  clients     Show connected clients with their tunnels and players
-  status      Show the clients, tunnels and players

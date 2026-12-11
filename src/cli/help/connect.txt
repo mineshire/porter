@@ -1,7 +1,15 @@
-porter connect <address> --token <token>
+Link this machine to your Porter server
 
-Links this machine to your Porter server. Make the token on the server with
-porter token new <name>. Without a port in the address, 7835 is used.
+Usage: porter connect <address> --token <token>
 
-Example:
+Arguments:
+  <address>
+      The server's IP address or name. Without a port, 7835 is used
+
+Options:
+  --token <token>
+      The token made on the server with porter token new <name>
+
+Examples:
   porter connect 203.0.113.10 --token <token>
+  porter connect vps.example.com:9000 --token <token>

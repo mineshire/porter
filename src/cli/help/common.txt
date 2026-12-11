@@ -1,4 +1,0 @@
-  logs        Show Porter's log
-  update      Install the newest version now
-  version     Show the version
-  uninstall   Remove Porter (needs sudo, asks first)

@@ -1,3 +1,6 @@
-porter version
+Show the version
 
-Shows the installed version.
+Usage: porter version
+
+Examples:
+  porter version

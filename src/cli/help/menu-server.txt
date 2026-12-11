@@ -1,0 +1,24 @@
+Usage: porter <command> [options]
+
+Commands:
+  token       Make, list or revoke tokens for client machines
+  clients     Show connected clients with their tunnels and players
+  status      Show the clients, tunnels and players
+  logs        Show Porter's log
+  update      Install the newest version now
+  version     Show the version
+  uninstall   Remove Porter (needs sudo, asks first)
+  help        Show this help, or the help of a command
+
+Options:
+  -h, --help
+      Show help (porter <command> --help shows the help of a command)
+  -v, --version
+      Show the version
+
+Examples:
+  porter token new home
+  porter token list
+  porter clients
+  porter logs --follow
+  porter help token
