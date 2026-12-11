@@ -1,0 +1,12 @@
+Porter, a self-hosted reverse proxy for Minecraft servers.
+
+Usage: porter <command> [options]
+
+Everywhere
+  init server|client [--force]   Set this machine up as the server or a client
+  status                         Show the connection, tunnels and players
+  logs [--follow]                Show Porter's log
+  uninstall [--keep-settings]    Remove Porter from this machine
+  run                            Run Porter in the foreground (systemd does this)
+  version                        Show the version
+  help                           Show this help

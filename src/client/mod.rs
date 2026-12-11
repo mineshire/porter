@@ -1,0 +1,129 @@
+mod pool;
+mod session;
+mod udp;
+
+use crate::config::{self, ClientConfig, Config, Tunnel};
+use crate::local;
+use crate::pump::Meter;
+use crate::wire::Outcome;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tokio::sync::watch;
+
+#[derive(Default)]
+struct Status {
+    connected: bool,
+    since: Option<u64>,
+    rtt: Option<u64>,
+    error: Option<String>,
+    registered: u64,
+    results: HashMap<String, Option<String>>,
+}
+
+pub struct State {
+    config: watch::Sender<ClientConfig>,
+    status: Mutex<Status>,
+    meters: Mutex<HashMap<String, Arc<Meter>>>,
+}
+
+pub fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+pub async fn run(config: ClientConfig) -> Result<(), String> {
+    let mut asks = local::listen()?;
+    let state = Arc::new(State {
+        config: watch::Sender::new(config),
+        status: Mutex::new(Status::default()),
+        meters: Mutex::new(HashMap::new()),
+    });
+    tokio::spawn(session::keep_linked(state.clone()));
+    while let Some((command, back)) = asks.recv().await {
+        let _ = back.send(state.answer(&command));
+    }
+    Ok(())
+}
+
+impl State {
+    fn meter(&self, tunnel: &str) -> Arc<Meter> {
+        self.meters.lock().unwrap().entry(tunnel.to_string()).or_default().clone()
+    }
+
+    fn target(&self, tunnel: &str) -> Option<Tunnel> {
+        self.config.borrow().tunnels.iter().find(|t| t.name == tunnel).cloned()
+    }
+
+    fn fail(&self, error: String) {
+        let mut status = self.status.lock().unwrap();
+        status.connected = false;
+        status.error = Some(error);
+    }
+
+    fn disconnected(&self) {
+        let mut status = self.status.lock().unwrap();
+        status.connected = false;
+        status.since = None;
+        status.rtt = None;
+    }
+
+    fn registered(&self, results: Vec<Outcome>) {
+        let mut status = self.status.lock().unwrap();
+        status.connected = true;
+        status.since.get_or_insert(now_ms() / 1000);
+        status.error = None;
+        status.registered += 1;
+        status.results = results.into_iter().map(|r| (r.name, r.error)).collect();
+    }
+
+    fn rtt(&self, ms: u64) {
+        self.status.lock().unwrap().rtt = Some(ms);
+    }
+
+    fn answer(&self, command: &str) -> Value {
+        match command {
+            "status" => self.report(),
+            "reload" => match config::load() {
+                Ok(Config::Client(config)) => {
+                    self.config.send_replace(config);
+                    json!({ "ok": true })
+                }
+                Ok(Config::Server(_)) => json!({ "error": "the settings file now says server; restart Porter" }),
+                Err(error) => json!({ "error": error }),
+            },
+            other => json!({ "error": format!("unknown request {other}") }),
+        }
+    }
+
+    fn report(&self) -> Value {
+        let config = self.config.borrow().clone();
+        let status = self.status.lock().unwrap();
+        let tunnels: Vec<Value> = config
+            .tunnels
+            .iter()
+            .map(|t| {
+                json!({
+                    "name": t.name,
+                    "kind": t.kind,
+                    "host": t.host,
+                    "port": t.port,
+                    "to": t.to,
+                    "proxyProtocol": t.proxy_protocol,
+                    "error": status.results.get(&t.name).cloned().flatten(),
+                    "meter": self.meter(&t.name).json(),
+                })
+            })
+            .collect();
+        json!({
+            "role": "client",
+            "server": config.server,
+            "connected": status.connected,
+            "since": status.since,
+            "rtt": status.rtt,
+            "error": status.error,
+            "registered": status.registered,
+            "tunnels": tunnels,
+        })
+    }
+}

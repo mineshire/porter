@@ -1,0 +1,47 @@
+use super::args;
+use crate::paths;
+use std::process::Command;
+
+const UNIT: &str = "/etc/systemd/system/porter.service";
+
+fn is_root() -> bool {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|s| s.lines().find(|l| l.starts_with("Uid:")).map(|l| l.split_whitespace().nth(2) == Some("0")))
+        .unwrap_or(false)
+}
+
+pub fn logs(rest: &[String]) -> Result<(), String> {
+    let args = args::parse(rest, &[], &["follow"])?;
+    let mut command = Command::new("journalctl");
+    command.args(["-u", "porter", "-n", "200", "--no-pager"]);
+    if args.flag("follow") {
+        command.arg("-f");
+    }
+    let status = command.status().map_err(|e| format!("Can't run journalctl: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("journalctl failed. You may need sudo to read Porter's log.".into())
+    }
+}
+
+pub fn uninstall(rest: &[String]) -> Result<(), String> {
+    let args = args::parse(rest, &[], &["keep-settings"])?;
+    if !is_root() {
+        return Err("Run it with sudo.".into());
+    }
+    let _ = Command::new("systemctl").args(["disable", "--now", "porter"]).status();
+    let _ = std::fs::remove_file(UNIT);
+    let _ = Command::new("systemctl").arg("daemon-reload").status();
+    if !args.flag("keep-settings") {
+        if let Some(dir) = paths::config().parent() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+    if let Ok(program) = std::env::current_exe() {
+        let _ = std::fs::remove_file(program);
+    }
+    println!("Porter is removed.");
+    Ok(())
+}
