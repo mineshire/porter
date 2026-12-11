@@ -1,0 +1,52 @@
+name: Bug report
+description: Something in Porter doesn't work the way it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you got instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Porter version
+      description: The output of `porter version`.
+      placeholder: porter P26.1212.1
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: Which side
+      options:
+        - Server
+        - Client
+        - Both
+    validations:
+      required: true
+  - type: dropdown
+    id: tunnel
+    attributes:
+      label: Tunnel type
+      options:
+        - Java
+        - Bedrock
+        - UDP
+        - Not about a tunnel
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Distribution and processor on each machine.
+      placeholder: Ubuntu 24.04 x86_64 (server), Raspberry Pi OS arm64 (client)
+  - type: textarea
+    id: status
+    attributes:
+      label: Status and logs
+      description: The output of `porter status` and `porter logs` from the side with the problem. Remove tokens and addresses you don't want public.
+      render: text
