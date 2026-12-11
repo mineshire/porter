@@ -64,9 +64,13 @@ fetch() {
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-if [ -z "${PORTER_FILE:-}" ] && [ -f "./$file" ]; then
-  PORTER_FILE="./$file"
-fi
+case "$0" in
+  install.sh | */install.sh)
+    if [ -z "${PORTER_FILE:-}" ] && [ -f "./$file" ]; then
+      PORTER_FILE="./$file"
+    fi
+    ;;
+esac
 if [ -n "${PORTER_FILE:-}" ]; then
   [ -f "$PORTER_FILE" ] || fail "PORTER_FILE does not exist: $PORTER_FILE"
   say "Using $PORTER_FILE..."
@@ -175,7 +179,7 @@ systemctl restart porter
 case "$role" in
   server)
     say ""
-    say "Porter server is running."
+    say "Porter server $("$BIN" version | cut -d ' ' -f 2) is running."
     case "$firewall" in
       opened) say "Opened 7835 TCP and UDP and 25565 TCP in this machine's firewall." ;;
       closed) say "The firewall was left as it is. Porter needs 7835 TCP and UDP and 25565 TCP open." ;;
@@ -187,7 +191,7 @@ case "$role" in
     ;;
   client)
     say ""
-    say "Porter client is running."
+    say "Porter client $("$BIN" version | cut -d ' ' -f 2) is running."
     say "Next, link it to your server: porter connect <server address> --token <token>"
     ;;
   keep)
