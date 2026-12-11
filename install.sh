@@ -230,7 +230,7 @@ case "$role" in
     if [ "$uptodate" = yes ]; then
       say "Porter $now is already the newest version. Settings, tokens and tunnels are unchanged."
     elif [ -n "$installed" ] && [ "$installed" != "$now" ]; then
-      say "Porter is updated from $installed to $now. Settings, tokens and tunnels are kept."
+      say "Porter is updated from $installed to $now."
     else
       say "Porter $now is installed. Settings, tokens and tunnels are kept."
     fi
