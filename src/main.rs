@@ -2,6 +2,7 @@ mod auth;
 mod cli;
 mod client;
 mod config;
+mod journal;
 mod local;
 mod minecraft;
 mod paths;

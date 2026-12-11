@@ -31,7 +31,7 @@ If you do not add `--server` or `--client`, the installer asks you which one you
 
 You can install a specific version with `PORTER_VERSION`, for example `PORTER_VERSION=P26.1212.1`. Running the installer again on a device that already has Porter replaces only the program and keeps your settings, tokens and tunnels. If the newest version is already installed, it changes nothing.
 
-The installer adds the account that ran `sudo` to the `porter` group, so every `porter` command except `uninstall` works without `sudo`. Log out and back in once for it to take effect. To let another account use Porter, run `sudo usermod -aG porter <name>`.
+The account that ran the installer with `sudo` can use every `porter` command except `uninstall` without `sudo`, right away. To let another account use Porter, run `sudo usermod -aG porter <name>`; it works after that account logs in again.
 
 ## Quick start
 

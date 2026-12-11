@@ -1,7 +1,8 @@
 use super::args;
-use crate::paths;
+use crate::{local, paths};
 use std::io::{BufRead, Write};
 use std::process::Command;
+use std::time::Duration;
 
 const UNIT: &str = "/etc/systemd/system/porter.service";
 const LINK: &str = "/usr/local/bin/porter";
@@ -16,6 +17,9 @@ pub fn is_root() -> bool {
 
 pub fn logs(rest: &[String]) -> Result<(), String> {
     let args = args::parse(rest, &[], &["follow"])?;
+    if !is_root() && local::running() {
+        return logs_from_service(args.flag("follow"));
+    }
     let mut command = Command::new("journalctl");
     command.args(["-u", "porter", "-n", "200", "--no-pager"]);
     if args.flag("follow") {
@@ -25,7 +29,24 @@ pub fn logs(rest: &[String]) -> Result<(), String> {
     if status.success() {
         Ok(())
     } else {
-        Err("journalctl failed. You may need sudo to read Porter's log.".into())
+        Err("journalctl failed. Porter isn't running, so read its log with: sudo porter logs".into())
+    }
+}
+
+fn logs_from_service(follow: bool) -> Result<(), String> {
+    let mut cursor = String::new();
+    loop {
+        let answer = local::ask(&format!("logs {cursor}"))?;
+        if let Some(error) = answer["error"].as_str() {
+            return Err(error.to_string());
+        }
+        print!("{}", answer["text"].as_str().unwrap_or(""));
+        let _ = std::io::stdout().flush();
+        cursor = answer["cursor"].as_str().unwrap_or(&cursor).to_string();
+        if !follow {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_secs(1));
     }
 }
 

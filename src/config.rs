@@ -122,6 +122,9 @@ pub fn save(config: &Config) -> Result<(), String> {
         .open(&temporary)
         .map_err(|e| io_error(&temporary, "write", e))?;
     file.set_permissions(fs::Permissions::from_mode(0o660)).map_err(|e| io_error(&temporary, "write", e))?;
+    if let Some((uid, gid)) = paths::owner() {
+        let _ = std::os::unix::fs::fchown(&file, Some(uid), Some(gid));
+    }
     file.write_all(text.as_bytes()).map_err(|e| io_error(&temporary, "write", e))?;
     file.sync_all().map_err(|e| io_error(&temporary, "write", e))?;
     fs::rename(&temporary, &path).map_err(|e| io_error(&path, "write", e))

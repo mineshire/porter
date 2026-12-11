@@ -1,4 +1,9 @@
+use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
+
+pub fn owner() -> Option<(u32, u32)> {
+    config().parent()?.metadata().ok().map(|m| (m.uid(), m.gid()))
+}
 
 pub fn denied() -> String {
     if joined_but_not_active() {

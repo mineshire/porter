@@ -1,7 +1,7 @@
 use crate::paths;
 use serde_json::Value;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 use tokio::net::{UnixListener, UnixStream};
@@ -17,8 +17,8 @@ pub fn listen() -> Result<mpsc::Receiver<Ask>, String> {
     let _ = std::fs::remove_file(&path);
     let listener = UnixListener::bind(&path).map_err(|e| format!("Can't open {}: {e}", path.display()))?;
     let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o660));
-    if let Some(group) = paths::config().parent().and_then(|dir| dir.metadata().ok()).map(|m| m.gid()) {
-        let _ = std::os::unix::fs::chown(&path, None, Some(group));
+    if let Some((uid, gid)) = paths::owner() {
+        let _ = std::os::unix::fs::chown(&path, Some(uid), Some(gid));
     }
     let (tx, rx) = mpsc::channel(16);
     tokio::spawn(async move {
@@ -50,6 +50,14 @@ pub fn running() -> bool {
 
 pub async fn answer_all(mut asks: mpsc::Receiver<Ask>, answer: impl Fn(&str) -> Value) {
     while let Some((command, back)) = asks.recv().await {
+        if let Some(cursor) = command.strip_prefix("logs") {
+            let cursor = cursor.trim().to_string();
+            let reply = tokio::task::spawn_blocking(move || crate::journal::read(&cursor))
+                .await
+                .unwrap_or_else(|_| serde_json::json!({ "error": "Reading the log stopped unexpectedly" }));
+            let _ = back.send(reply);
+            continue;
+        }
         let Some(mode) = command.strip_prefix("update") else {
             let _ = back.send(answer(&command));
             continue;

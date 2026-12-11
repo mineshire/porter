@@ -2,7 +2,7 @@ Porter, a self-hosted reverse proxy for Minecraft servers.
 
 Usage: porter <command> [options]
 
-Porter group members need no sudo, except for uninstall.
+The installing account and the porter group need no sudo, except for uninstall.
 
 Everywhere
   init server|client [--force]   Set this machine up as the server or a client

@@ -126,26 +126,22 @@ if ! getent group porter >/dev/null 2>&1; then
   groupadd --system porter 2>/dev/null || addgroup --system porter >/dev/null 2>&1 || fail "can't create the porter group"
 fi
 CONFIG_DIR="$(dirname "$CONFIG")"
-chown root:porter "$CONFIG_DIR"
+before="$(stat -c %U "$CONFIG_DIR")"
+owner="$before"
+member="${SUDO_USER:-}"
+if [ -n "$member" ] && [ "$member" != root ]; then
+  owner="$member"
+  if ! id -nG "$member" | tr ' ' '\n' | grep -qx porter; then
+    usermod -aG porter "$member" 2>/dev/null || adduser "$member" porter >/dev/null 2>&1 || true
+  fi
+fi
+chown "$owner:porter" "$CONFIG_DIR"
 chmod 2770 "$CONFIG_DIR"
 for settings in "$CONFIG_DIR"/*; do
   [ -f "$settings" ] || continue
-  chgrp porter "$settings"
+  chown "$owner:porter" "$settings"
   chmod 0660 "$settings"
 done
-member="${SUDO_USER:-}"
-joined=no
-if [ -n "$member" ] && [ "$member" != root ]; then
-  if id -nG "$member" | tr ' ' '\n' | grep -qx porter; then
-    joined=already
-  else
-    usermod -aG porter "$member" 2>/dev/null || adduser "$member" porter >/dev/null 2>&1 || fail "can't add $member to the porter group"
-    joined=yes
-  fi
-  if getent group systemd-journal >/dev/null 2>&1 && ! id -nG "$member" | tr ' ' '\n' | grep -qxE 'systemd-journal|adm|wheel'; then
-    usermod -aG systemd-journal "$member" 2>/dev/null || true
-  fi
-fi
 
 cat >"$UNIT" <<'EOF'
 [Unit]
@@ -201,7 +197,7 @@ fi
 
 systemctl daemon-reload
 systemctl enable porter >/dev/null 2>&1
-if [ "$uptodate" = yes ]; then
+if [ "$uptodate" = yes ] && [ "$owner" = "$before" ]; then
   systemctl start porter
 else
   systemctl restart porter
@@ -237,8 +233,7 @@ case "$role" in
     ;;
 esac
 
-if [ "$joined" = yes ]; then
+if [ "$owner" != root ] && [ "$owner" != "$before" ]; then
   say ""
-  say "$member is now in the porter group, so porter commands work without sudo."
-  say "Log out and back in once (or run: newgrp porter) for it to take effect."
+  say "$owner can run porter commands without sudo, starting now."
 fi
