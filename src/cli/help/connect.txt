@@ -11,5 +11,5 @@ Options:
       The token made on the server with porter token new <name>
 
 Examples:
-  porter connect 203.0.113.10 --token <token>
-  porter connect vps.example.com:9000 --token <token>
+  porter connect your-vps.example.com --token <token>
+  porter connect your-vps.example.com:9000 --token <token>

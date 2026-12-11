@@ -19,7 +19,7 @@ Options:
       Show the version
 
 Examples:
-  porter connect 203.0.113.10 --token <token>
+  porter connect your-vps.example.com --token <token>
   porter add java play.example.com
   porter add bedrock 19132
   porter add udp 24454 --name voice
