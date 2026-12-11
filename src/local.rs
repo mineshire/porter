@@ -1,7 +1,7 @@
 use crate::paths;
 use serde_json::Value;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 use tokio::net::{UnixListener, UnixStream};
@@ -16,7 +16,10 @@ pub fn listen() -> Result<mpsc::Receiver<Ask>, String> {
     }
     let _ = std::fs::remove_file(&path);
     let listener = UnixListener::bind(&path).map_err(|e| format!("Can't open {}: {e}", path.display()))?;
-    let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o660));
+    if let Some(group) = paths::config().parent().and_then(|dir| dir.metadata().ok()).map(|m| m.gid()) {
+        let _ = std::os::unix::fs::chown(&path, None, Some(group));
+    }
     let (tx, rx) = mpsc::channel(16);
     tokio::spawn(async move {
         loop {
@@ -45,12 +48,33 @@ pub fn running() -> bool {
     std::os::unix::net::UnixStream::connect(paths::socket()).is_ok()
 }
 
+pub async fn answer_all(mut asks: mpsc::Receiver<Ask>, answer: impl Fn(&str) -> Value) {
+    while let Some((command, back)) = asks.recv().await {
+        let Some(mode) = command.strip_prefix("update") else {
+            let _ = back.send(answer(&command));
+            continue;
+        };
+        let players = crate::update::players(&answer("status"));
+        let reply = crate::update::requested(mode.trim() == "now", players).await;
+        let restart = reply["updated"].is_string();
+        let _ = back.send(reply);
+        if restart {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            std::process::exit(0);
+        }
+    }
+}
+
 pub fn ask(command: &str) -> Result<Value, String> {
+    ask_within(command, Duration::from_secs(5))
+}
+
+pub fn ask_within(command: &str, wait: Duration) -> Result<Value, String> {
     let mut stream = std::os::unix::net::UnixStream::connect(paths::socket()).map_err(|e| match e.kind() {
-        ErrorKind::PermissionDenied => "Run it with sudo.".to_string(),
+        ErrorKind::PermissionDenied => paths::denied(),
         _ => "Porter isn't running. Start it with: sudo systemctl start porter".to_string(),
     })?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let _ = stream.set_read_timeout(Some(wait));
     stream.write_all(format!("{command}\n").as_bytes()).map_err(|e| e.to_string())?;
     let mut line = String::new();
     BufReader::new(stream).read_line(&mut line).map_err(|e| format!("Porter didn't answer: {e}"))?;

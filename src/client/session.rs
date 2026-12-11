@@ -27,7 +27,7 @@ fn link(config: &ClientConfig) -> Result<Link, String> {
     let server = config
         .server
         .clone()
-        .ok_or("Not linked to a server yet. Run: sudo porter connect <address> --token <token>")?;
+        .ok_or("Not linked to a server yet. Run: porter connect <address> --token <token>")?;
     let token = config.token.as_deref().unwrap_or_default();
     let (id, secret) = auth::split(token)
         .ok_or("The saved token is not valid. Run porter connect again with the token from the server.")?;

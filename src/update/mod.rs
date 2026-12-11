@@ -1,7 +1,7 @@
 mod fetch;
 mod manifest;
 
-use serde_json::Value;
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -76,6 +76,28 @@ pub fn install(ready: Ready) -> Result<(), String> {
         let _ = std::fs::remove_file(&ready.staged);
         format!("can't replace {}: {e}", program.display())
     })
+}
+
+pub async fn requested(now: bool, players: u64) -> Value {
+    if players > 0 && !now {
+        return json!({ "error": format!(
+            "{players} player(s) are connected and would be disconnected. Run `porter update --now` to update anyway, or leave it: Porter updates by itself when nobody is playing."
+        ) });
+    }
+    let ready = match tokio::task::spawn_blocking(stage).await {
+        Ok(Ok(Some(ready))) => ready,
+        Ok(Ok(None)) => return json!({ "current": CURRENT }),
+        Ok(Err(error)) => return json!({ "error": format!("Update failed: {error}") }),
+        Err(_) => return json!({ "error": "Update failed: the check stopped unexpectedly" }),
+    };
+    let version = ready.version.clone();
+    match install(ready) {
+        Ok(()) => {
+            eprintln!("Updated to P{version} on request; restarting.");
+            json!({ "updated": version })
+        }
+        Err(error) => json!({ "error": format!("Update failed: {error}") }),
+    }
 }
 
 pub fn players(status: &Value) -> u64 {

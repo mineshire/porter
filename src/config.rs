@@ -2,7 +2,7 @@ use crate::paths;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{ErrorKind, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 
 pub const CONTROL_PORT: u16 = 7835;
@@ -99,7 +99,7 @@ pub fn load() -> Result<Config, String> {
     let path = paths::config();
     let text = fs::read_to_string(&path).map_err(|e| match e.kind() {
         ErrorKind::NotFound => {
-            "Porter isn't set up yet. Run: sudo porter init server  (or: sudo porter init client)".to_string()
+            "Porter isn't set up yet. Run: porter init server  (or: porter init client)".to_string()
         }
         _ => io_error(&path, "read", e),
     })?;
@@ -114,13 +114,14 @@ pub fn save(config: &Config) -> Result<(), String> {
     let mut text = serde_json::to_string_pretty(config).map_err(|e| e.to_string())?;
     text.push('\n');
     let temporary = path.with_extension("json.tmp");
+    let _ = fs::remove_file(&temporary);
     let mut file = fs::OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
+        .create_new(true)
+        .mode(0o660)
         .open(&temporary)
         .map_err(|e| io_error(&temporary, "write", e))?;
+    file.set_permissions(fs::Permissions::from_mode(0o660)).map_err(|e| io_error(&temporary, "write", e))?;
     file.write_all(text.as_bytes()).map_err(|e| io_error(&temporary, "write", e))?;
     file.sync_all().map_err(|e| io_error(&temporary, "write", e))?;
     fs::rename(&temporary, &path).map_err(|e| io_error(&path, "write", e))
@@ -128,7 +129,7 @@ pub fn save(config: &Config) -> Result<(), String> {
 
 fn io_error(path: &Path, verb: &str, error: std::io::Error) -> String {
     match error.kind() {
-        ErrorKind::PermissionDenied => format!("Can't {verb} {}. Run it with sudo.", path.display()),
+        ErrorKind::PermissionDenied => format!("Can't {verb} {}. {}", path.display(), paths::denied()),
         _ => format!("Can't {verb} {}: {error}", path.display()),
     }
 }

@@ -1,34 +1,35 @@
 use super::{args, system};
 use crate::{local, update};
-use std::process::Command;
+use std::time::Duration;
 
 pub fn run(rest: &[String]) -> Result<(), String> {
     let args = args::parse(rest, &[], &["now"])?;
-    if !system::is_root() {
-        return Err("Run it with sudo.".into());
-    }
-    let running = local::running();
-    if running && !args.flag("now") {
-        let players = update::players(&local::ask("status")?);
-        if players > 0 {
-            return Err(format!(
-                "{players} player(s) are connected and would be disconnected. Run `sudo porter update --now` to update anyway, or leave it: Porter updates by itself when nobody is playing."
-            ));
-        }
-    }
     println!("Checking for updates...");
+    if local::running() {
+        return through_service(args.flag("now"));
+    }
+    if !system::is_root() {
+        return Err("Porter isn't running. Update it with sudo: sudo porter update".into());
+    }
     let Some(ready) = update::stage().map_err(|e| format!("Update failed: {e}"))? else {
         println!("Porter P{} is the newest version.", update::CURRENT);
         return Ok(());
     };
     let version = ready.version.clone();
     update::install(ready).map_err(|e| format!("Update failed: {e}"))?;
-    if running {
-        let restarted = Command::new("systemctl").args(["restart", "porter"]).status().is_ok_and(|s| s.success());
-        if !restarted {
-            return Err(format!("Updated to P{version}, but Porter didn't restart. Run: sudo systemctl restart porter"));
-        }
-    }
     println!("Updated to P{version}.");
+    Ok(())
+}
+
+fn through_service(now: bool) -> Result<(), String> {
+    let command = if now { "update now" } else { "update" };
+    let answer = local::ask_within(command, Duration::from_secs(180))?;
+    if let Some(error) = answer["error"].as_str() {
+        return Err(error.to_string());
+    }
+    match answer["updated"].as_str() {
+        Some(version) => println!("Updated to P{version}. Porter restarts by itself."),
+        None => println!("Porter P{} is the newest version.", update::CURRENT),
+    }
     Ok(())
 }

@@ -91,6 +91,31 @@ if [ "$role" != keep ]; then
   "$BIN" init "$role"
 fi
 
+if ! getent group porter >/dev/null 2>&1; then
+  groupadd --system porter 2>/dev/null || addgroup --system porter >/dev/null 2>&1 || fail "can't create the porter group"
+fi
+CONFIG_DIR="$(dirname "$CONFIG")"
+chown root:porter "$CONFIG_DIR"
+chmod 2770 "$CONFIG_DIR"
+for settings in "$CONFIG_DIR"/*; do
+  [ -f "$settings" ] || continue
+  chgrp porter "$settings"
+  chmod 0660 "$settings"
+done
+member="${SUDO_USER:-}"
+joined=no
+if [ -n "$member" ] && [ "$member" != root ]; then
+  if id -nG "$member" | tr ' ' '\n' | grep -qx porter; then
+    joined=already
+  else
+    usermod -aG porter "$member" 2>/dev/null || adduser "$member" porter >/dev/null 2>&1 || fail "can't add $member to the porter group"
+    joined=yes
+  fi
+  if getent group systemd-journal >/dev/null 2>&1 && ! id -nG "$member" | tr ' ' '\n' | grep -qxE 'systemd-journal|adm|wheel'; then
+    usermod -aG systemd-journal "$member" 2>/dev/null || true
+  fi
+fi
+
 cat >"$UNIT" <<'EOF'
 [Unit]
 Description=Porter, a reverse proxy for Minecraft servers
@@ -158,14 +183,20 @@ case "$role" in
     esac
     say "If your provider has a firewall in its panel, open them there too."
     say "Bedrock tunnels need their own UDP port opened as well."
-    say "Next, make a token for each client machine: sudo porter token new <name>"
+    say "Next, make a token for each client machine: porter token new <name>"
     ;;
   client)
     say ""
     say "Porter client is running."
-    say "Next, link it to your server: sudo porter connect <server address> --token <token>"
+    say "Next, link it to your server: porter connect <server address> --token <token>"
     ;;
   keep)
     say "Porter is updated to $("$BIN" version | cut -d ' ' -f 2)."
     ;;
 esac
+
+if [ "$joined" = yes ]; then
+  say ""
+  say "$member is now in the porter group, so porter commands work without sudo."
+  say "Log out and back in once (or run: newgrp porter) for it to take effect."
+fi

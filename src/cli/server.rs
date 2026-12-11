@@ -45,13 +45,13 @@ fn new(mut config: ServerConfig, name: Option<&String>) -> Result<(), String> {
     config::save(&Config::Server(config))?;
     reload();
     println!("Token for {name}:\n\n  {id}.{secret}\n");
-    println!("On the client machine run:\n\n  sudo porter connect <this server's address>:{port} --token {id}.{secret}");
+    println!("On the client machine run:\n\n  porter connect <this server's address>:{port} --token {id}.{secret}");
     Ok(())
 }
 
 fn list(config: &ServerConfig) -> Result<(), String> {
     if config.tokens.is_empty() {
-        println!("No tokens yet. Make one with: sudo porter token new <name>");
+        println!("No tokens yet. Make one with: porter token new <name>");
         return Ok(());
     }
     let online: Option<Vec<String>> = local::ask("status").ok().map(|v| {

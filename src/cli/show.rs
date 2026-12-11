@@ -88,7 +88,7 @@ pub fn status() -> Result<(), String> {
 pub fn clients_of(value: &Value) {
     let clients = value["clients"].as_array().cloned().unwrap_or_default();
     if clients.is_empty() {
-        println!("\nNo clients connected. Make a token for one with: sudo porter token new <name>");
+        println!("\nNo clients connected. Make a token for one with: porter token new <name>");
         return;
     }
     for client in clients {
@@ -123,7 +123,7 @@ fn client(value: &Value) {
         let rtt = value["rtt"].as_u64().map(|ms| format!(", {ms} ms")).unwrap_or_default();
         println!("Connected to {server} for {}{rtt}", ago(value["since"].as_u64().unwrap_or(0)));
     } else if server.is_empty() {
-        println!("Not linked to a server. Run: sudo porter connect <address> --token <token>");
+        println!("Not linked to a server. Run: porter connect <address> --token <token>");
     } else {
         println!("Not connected to {server}: {}", text(value, "error"));
     }
@@ -133,7 +133,7 @@ fn client(value: &Value) {
 pub fn tunnels_of(value: &Value) {
     let tunnels = value["tunnels"].as_array().cloned().unwrap_or_default();
     if tunnels.is_empty() {
-        println!("\nNo tunnels yet. Add one with: sudo porter add java <hostname>");
+        println!("\nNo tunnels yet. Add one with: porter add java <hostname>");
         return;
     }
     println!();

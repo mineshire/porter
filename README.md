@@ -31,18 +31,20 @@ If you do not add `--server` or `--client`, the installer asks you which one you
 
 You can install a specific version with `PORTER_VERSION`, for example `PORTER_VERSION=P26.1212.1`. Running the installer again on a device that already has Porter updates it and keeps your settings.
 
+The installer adds the account that ran `sudo` to the `porter` group, so every `porter` command except `uninstall` works without `sudo`. Log out and back in once for it to take effect. To let another account use Porter, run `sudo usermod -aG porter <name>`.
+
 ## Quick start
 
 **1. Create a token on the server**
 
 ```sh
-sudo porter token new home
+porter token new home
 ```
 
 **2. Connect the client to the server**
 
 ```sh
-sudo porter connect your-vps.example.com --token <token>
+porter connect your-vps.example.com --token <token>
 ```
 
 If you do not write a port, 7835 is used.
@@ -50,7 +52,7 @@ If you do not write a port, 7835 is used.
 **3. Add a tunnel on the client**
 
 ```sh
-sudo porter add java play.example.com
+porter add java play.example.com
 ```
 
 Point `play.example.com` to your VPS in your DNS settings, and players can join with that address. Traffic goes to `127.0.0.1:25565` by default. You can change it with `--to`.
@@ -58,8 +60,8 @@ Point `play.example.com` to your VPS in your DNS settings, and players can join 
 Bedrock and voice chat are added in the same way:
 
 ```sh
-sudo porter add bedrock 19132
-sudo porter add udp 24454 --name voice
+porter add bedrock 19132
+porter add udp 24454 --name voice
 ```
 
 The UDP ports of Bedrock and `add udp` tunnels must also be open in the firewall of your VPS.

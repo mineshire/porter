@@ -20,7 +20,7 @@ pub async fn run(config: ServerConfig) -> Result<(), String> {
     let java = TcpListener::bind(&config.java_listen)
         .await
         .map_err(|e| format!("Can't listen for Java players on {}: {e}", config.java_listen))?;
-    let mut asks = local::listen()?;
+    let asks = local::listen()?;
     eprintln!("Porter server: clients on {}, Java players on {}", config.listen, config.java_listen);
     let hub = Arc::new(Hub::new(config, Arc::new(udp)));
     tokio::spawn(accept(control, hub.clone()));
@@ -29,9 +29,7 @@ pub async fn run(config: ServerConfig) -> Result<(), String> {
     tokio::spawn(bedrock::sweep(hub.clone()));
     let watched = hub.clone();
     tokio::spawn(crate::update::watch(Arc::new(move || crate::update::players(&watched.answer("status")))));
-    while let Some((command, back)) = asks.recv().await {
-        let _ = back.send(hub.answer(&command));
-    }
+    local::answer_all(asks, move |command| hub.answer(command)).await;
     Ok(())
 }
 
