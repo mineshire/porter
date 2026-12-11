@@ -1,0 +1,86 @@
+name: Release
+
+on:
+  push:
+    tags: ['P*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.arch }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            target: x86_64-unknown-linux-musl
+          - arch: aarch64
+            target: aarch64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag against Cargo.toml
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+          [ "$GITHUB_REF_NAME" = "P$version" ] || { echo "Tag $GITHUB_REF_NAME does not match Cargo.toml version $version"; exit 1; }
+      - run: rustup target add ${{ matrix.target }}
+      - run: cargo test --locked
+        if: matrix.arch == 'x86_64'
+      - name: Build
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+        run: |
+          cargo build --release --locked --target ${{ matrix.target }}
+          mkdir -p out
+          cp target/${{ matrix.target }}/release/porter out/porter-linux-${{ matrix.arch }}
+          file out/porter-linux-${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: porter-linux-${{ matrix.arch }}
+          path: out/porter-linux-${{ matrix.arch }}
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Check the x86_64 build runs
+        run: |
+          chmod 755 release/porter-linux-*
+          [ "$(release/porter-linux-x86_64 version)" = "porter $GITHUB_REF_NAME" ]
+      - name: Sign and write latest.json
+        env:
+          KEY: ${{ secrets.PORTER_SIGNING_KEY }}
+        run: |
+          [ -n "$KEY" ] || { echo "PORTER_SIGNING_KEY is not set"; exit 1; }
+          umask 077
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/signing.pem"
+          PORTER_SIGNING_KEY="$RUNNER_TEMP/signing.pem" sh scripts/manifest.sh "$GITHUB_REF_NAME" release
+          rm -f "$RUNNER_TEMP/signing.pem"
+          cp install.sh release/install.sh
+      - name: Read the release notes from the tag
+        run: |
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME" > notes.md
+          cat notes.md
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag \
+            release/porter-linux-x86_64 release/porter-linux-x86_64.sha256 \
+            release/porter-linux-aarch64 release/porter-linux-aarch64.sha256 \
+            release/install.sh release/latest.json
+      - name: Post the release to Slack
+        continue-on-error: true
+        env:
+          WEBHOOK: ${{ secrets.WEBHOOK }}
+        run: sh scripts/slack.sh "$GITHUB_REF_NAME" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME" < notes.md
