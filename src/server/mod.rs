@@ -27,6 +27,8 @@ pub async fn run(config: ServerConfig) -> Result<(), String> {
     tokio::spawn(java::accept(java, hub.clone()));
     tokio::spawn(bedrock::from_clients(hub.clone()));
     tokio::spawn(bedrock::sweep(hub.clone()));
+    let watched = hub.clone();
+    tokio::spawn(crate::update::watch(Arc::new(move || crate::update::players(&watched.answer("status")))));
     while let Some((command, back)) = asks.recv().await {
         let _ = back.send(hub.answer(&command));
     }

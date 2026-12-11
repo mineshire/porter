@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/porter.svg" alt="Porter" width="128">
+  <img src="assets/porter-icon.png" alt="Porter" width="128">
 </p>
 
 <p align="center">

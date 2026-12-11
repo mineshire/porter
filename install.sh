@@ -1,7 +1,9 @@
 #!/bin/sh
 set -eu
 
-BIN="/usr/local/bin/porter"
+DIR="/usr/local/lib/porter"
+BIN="$DIR/porter"
+LINK="/usr/local/bin/porter"
 UNIT="/etc/systemd/system/porter.service"
 CONFIG="/etc/porter/porter.json"
 
@@ -80,7 +82,10 @@ fi
 chmod 0755 "$tmp/porter"
 "$tmp/porter" version >/dev/null 2>&1 || fail "this Porter build does not run on this machine ($arch)"
 
-install -m 0755 "$tmp/porter" "$BIN"
+mkdir -p "$DIR"
+install -m 0755 "$tmp/porter" "$BIN.new"
+mv -f "$BIN.new" "$BIN"
+ln -sfn "$BIN" "$LINK"
 
 if [ "$role" != keep ]; then
   "$BIN" init "$role"
@@ -93,13 +98,14 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/porter run
+ExecStart=/usr/local/lib/porter/porter run
 Restart=always
 RestartSec=2
 RuntimeDirectory=porter
 LimitNOFILE=65535
 NoNewPrivileges=true
 ProtectSystem=strict
+ReadWritePaths=/usr/local/lib/porter
 ProtectHome=true
 PrivateTmp=true
 

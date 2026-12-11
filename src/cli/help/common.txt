@@ -7,6 +7,8 @@ Everywhere
   status                         Show the connection, tunnels and players
   logs [--follow]                Show Porter's log
   uninstall [--keep-settings]    Remove Porter from this machine
+  update [--now]                 Install the newest version now (Porter also updates
+                                 itself when no players are connected)
   run                            Run Porter in the foreground (systemd does this)
   version                        Show the version
   help                           Show this help

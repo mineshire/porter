@@ -40,6 +40,8 @@ pub async fn run(config: ClientConfig) -> Result<(), String> {
         meters: Mutex::new(HashMap::new()),
     });
     tokio::spawn(session::keep_linked(state.clone()));
+    let watched = state.clone();
+    tokio::spawn(crate::update::watch(Arc::new(move || crate::update::players(&watched.report()))));
     while let Some((command, back)) = asks.recv().await {
         let _ = back.send(state.answer(&command));
     }

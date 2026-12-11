@@ -3,8 +3,10 @@ use crate::paths;
 use std::process::Command;
 
 const UNIT: &str = "/etc/systemd/system/porter.service";
+const LINK: &str = "/usr/local/bin/porter";
+const PROGRAM_DIR: &str = "/usr/local/lib/porter";
 
-fn is_root() -> bool {
+pub fn is_root() -> bool {
     std::fs::read_to_string("/proc/self/status")
         .ok()
         .and_then(|s| s.lines().find(|l| l.starts_with("Uid:")).map(|l| l.split_whitespace().nth(2) == Some("0")))
@@ -40,8 +42,12 @@ pub fn uninstall(rest: &[String]) -> Result<(), String> {
         }
     }
     if let Ok(program) = std::env::current_exe() {
-        let _ = std::fs::remove_file(program);
+        let _ = std::fs::remove_file(&program);
     }
+    if std::fs::read_link(LINK).is_ok() {
+        let _ = std::fs::remove_file(LINK);
+    }
+    let _ = std::fs::remove_dir_all(PROGRAM_DIR);
     println!("Porter is removed.");
     Ok(())
 }

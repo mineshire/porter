@@ -3,6 +3,7 @@ mod client;
 mod server;
 mod show;
 mod system;
+mod update;
 
 use crate::config::{self, ClientConfig, Config, ServerConfig};
 
@@ -26,6 +27,7 @@ pub fn run(args: &[String]) -> i32 {
         Some("status") => show::status(),
         Some("logs") => system::logs(rest),
         Some("uninstall") => system::uninstall(rest),
+        Some("update") => update::run(rest),
         Some(command @ ("token" | "clients")) => server::run(command, rest),
         Some(command @ ("connect" | "add" | "remove" | "tunnels")) => client::run(command, rest),
         Some(other) => {

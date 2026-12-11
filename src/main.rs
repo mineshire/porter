@@ -8,6 +8,7 @@ mod paths;
 mod proxy;
 mod pump;
 mod server;
+mod update;
 mod wire;
 
 fn main() {
