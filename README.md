@@ -93,20 +93,55 @@ Commands that work only on the server:
 | `porter token new <name>` | Make a token for a client machine |
 | `porter token list` | Show tokens and which clients are online |
 | `porter token revoke <name>` | Delete a token and disconnect its client |
-| `porter clients` | Show connected clients, their tunnels and players |
+| `porter clients` | Show connected clients, their ping, tunnels and players |
+| `porter protect [off\|low\|medium\|high]` | Show or change the protection level |
+| `porter block <ip>` | Block an IP address |
+| `porter unblock <ip>` | Remove a block, including an automatic one |
+| `porter blocks` | List blocked addresses |
 
 Commands that work only on the client:
 
 | Command | What it does |
 |---|---|
 | `porter connect <address> --token <token>` | Link this machine to a Porter server |
-| `porter add java <hostname> [--to <address>] [--name <name>] [--proxy-protocol]` | Send Java players who join at `<hostname>` to a server here |
+| `porter add java <hostname> [--to <address>] [--name <name>] [--limit <speed>] [--proxy-protocol]` | Send Java players who join at `<hostname>` to a server here; `*.example.com` catches every name under it |
 | `porter add bedrock <port> [--to <address>] [--name <name>]` | Send Bedrock players on UDP `<port>` to a server here |
 | `porter add udp <port> [--to <address>] [--name <name>]` | Forward a UDP port, such as voice chat |
 | `porter remove <name>` | Remove a tunnel |
-| `porter tunnels` | List tunnels with players and traffic |
+| `porter tunnels` | List tunnels with players, traffic and speed limits |
+| `porter motd on\|off <tunnel>` | Turn a Java tunnel's offline message on or off |
+| `porter limit <tunnel> <speed>\|off` | Limit a tunnel's speed, like `20mbit` |
 
 Settings are stored in `/etc/porter/porter.json`.
+
+### Protection
+
+The server limits how many connections one IP address may open. `porter protect` shows the level, `porter protect high` changes it:
+
+| Level | New connections per IP in 10 s | Open at once | Handshake time | Block |
+|---|---|---|---|---|
+| `off` | no limit | no limit | 5 s | none |
+| `low` | 40 | 30 | 10 s | 5 minutes |
+| `medium` (default) | 15 | 10 | 5 s | 15 minutes |
+| `high` | 6 | 4 | 3 s | 60 minutes |
+
+An address that opens more connections than allowed is blocked for the time in the last column. The limits count Java connections and new UDP flows. Players who share one address, such as on a school network, may hit `high`. `porter unblock <ip>` lifts any block early.
+
+### Offline message
+
+`porter motd on <tunnel>` writes `/etc/porter/motd/<tunnel>/motd.json` on the client. While the client is disconnected or the Minecraft server is stopped, players see this message in their server list, and players who join are told the server is offline. Add a 64x64 `icon.png` next to it for a server icon. Edits go live within 10 seconds.
+
+```json
+{
+  "description": { "text": "This server is offline.\nTry again later.", "color": "gray" },
+  "version": "Offline",
+  "maxPlayers": 0
+}
+```
+
+### Speed limits
+
+`porter limit <tunnel> 20mbit` caps a tunnel's speed in each direction, shared by all of its players. Speeds are written as `kbit`, `mbit` or `gbit` (bits per second) or `kb`, `mb` or `gb` (bytes per second). Java traffic waits; UDP packets over the limit are dropped.
 
 ### About `--proxy-protocol`
 

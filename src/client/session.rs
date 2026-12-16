@@ -1,4 +1,4 @@
-use super::{now_ms, pool, udp::Flows, State};
+use super::{motd, now_ms, pool, udp::Flows, State};
 use crate::auth;
 use crate::config::ClientConfig;
 use crate::wire::{self, Msg, Offer};
@@ -38,7 +38,16 @@ fn offers(config: &ClientConfig) -> Vec<Offer> {
     config
         .tunnels
         .iter()
-        .map(|t| Offer { name: t.name.clone(), kind: t.kind, host: t.host.clone(), port: t.port })
+        .map(|t| Offer {
+            name: t.name.clone(),
+            kind: t.kind,
+            host: t.host.clone(),
+            port: t.port,
+            motd: motd::served(t)
+                .then(|| motd::load(&t.name).map_err(|e| eprintln!("Tunnel {}: {e}", t.name)).ok())
+                .flatten(),
+            limit: t.limit,
+        })
         .collect()
 }
 
@@ -163,7 +172,8 @@ async fn session(
                 if heard.elapsed() > SILENCE {
                     return (lost("The server stopped answering".into()), up);
                 }
-                if wire::send(&mut write, &Msg::Ping { at: now_ms() }).await.is_err() {
+                let ping = Msg::Ping { at: now_ms(), rtt: state.rtt_now(), down: state.down_now() };
+                if wire::send(&mut write, &ping).await.is_err() {
                     return (lost("The server closed the connection".into()), up);
                 }
                 flows.keepalive().await;
@@ -177,6 +187,11 @@ async fn session(
                     return (End::Changed, up);
                 }
                 current = next;
+                if wire::send(&mut write, &Msg::Register { tunnels: offers(&current) }).await.is_err() {
+                    return (lost("The server closed the connection".into()), up);
+                }
+            }
+            _ = state.refresh.notified() => {
                 if wire::send(&mut write, &Msg::Register { tunnels: offers(&current) }).await.is_err() {
                     return (lost("The server closed the connection".into()), up);
                 }

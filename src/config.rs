@@ -31,6 +31,20 @@ pub struct ServerConfig {
     pub java_listen: String,
     #[serde(default)]
     pub tokens: Vec<Token>,
+    #[serde(default)]
+    pub protection: Level,
+    #[serde(default)]
+    pub blocks: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    Off,
+    Low,
+    #[default]
+    Medium,
+    High,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -65,6 +79,10 @@ pub struct Tunnel {
     pub to: String,
     #[serde(default)]
     pub proxy_protocol: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub motd: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
 }
 
 fn default_listen() -> String {
@@ -81,7 +99,13 @@ fn default_pool() -> usize {
 
 impl Default for ServerConfig {
     fn default() -> Self {
-        ServerConfig { listen: default_listen(), java_listen: default_java(), tokens: Vec::new() }
+        ServerConfig {
+            listen: default_listen(),
+            java_listen: default_java(),
+            tokens: Vec::new(),
+            protection: Level::default(),
+            blocks: Vec::new(),
+        }
     }
 }
 

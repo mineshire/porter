@@ -8,7 +8,8 @@ Usage:
 Kinds:
   java <hostname>
       Java players who join at <hostname> reach a Minecraft server here.
-      Point the hostname's DNS A record at the server
+      Point the hostname's DNS A record at the server. *.example.com
+      catches every name under example.com that has no tunnel of its own
   bedrock <port>
       Bedrock players on UDP <port> of the server reach a server here
   udp <port>
@@ -21,6 +22,8 @@ Options:
       [default: java 127.0.0.1:25565, bedrock 127.0.0.1:19132, udp 127.0.0.1:<port>]
   --name <name>
       The tunnel's name [default: the hostname, bedrock-<port> or udp-<port>]
+  --limit <speed>
+      Limit the tunnel's speed, like 20mbit (see porter help limit)
   --proxy-protocol
       Java only: send the player's real address with PROXY protocol v2.
       The Minecraft server must be set to accept it
@@ -28,5 +31,6 @@ Options:
 Examples:
   porter add java play.example.com
   porter add java survival.example.com --to 127.0.0.1:25566
+  porter add java *.example.com --to 127.0.0.1:25567
   porter add bedrock 19132
   porter add udp 24454 --name voice

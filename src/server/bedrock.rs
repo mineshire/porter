@@ -21,6 +21,9 @@ pub async fn public(
     loop {
         let Ok((n, player)) = socket.recv_from(&mut buf[4..]).await else { continue };
         let Some(target) = *peer.udp_addr.lock().unwrap() else { continue };
+        if !hub.guard.allowed(player.ip()) || (!hub.has_flow(port, player) && !hub.guard.new_flow(player.ip())) {
+            continue;
+        }
         let (id, fresh) = hub.flow_for(port, player, &peer, &socket, &meter);
         if fresh {
             let _ = peer.out.send(Msg::Flow { id, tunnel: tunnel.clone() });

@@ -24,7 +24,13 @@ pub enum Msg {
     Registered { results: Vec<Outcome>, udp_key: String },
     Want { count: usize },
     Flow { id: u32, tunnel: String },
-    Ping { at: u64 },
+    Ping {
+        at: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rtt: Option<u64>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        down: Vec<String>,
+    },
     Pong { at: u64 },
 }
 
@@ -34,6 +40,10 @@ pub struct Offer {
     pub kind: Kind,
     pub host: Option<String>,
     pub port: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motd: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

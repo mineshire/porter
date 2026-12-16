@@ -1,4 +1,4 @@
-Show connected clients with their tunnels and players
+Show connected clients with their ping, tunnels, players and speed limits
 
 Usage: porter clients
 

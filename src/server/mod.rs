@@ -1,7 +1,9 @@
 mod bedrock;
+pub mod guard;
 mod hub;
 mod java;
 mod peer;
+mod report;
 
 use crate::config::ServerConfig;
 use crate::local;

@@ -1,0 +1,26 @@
+Show or change how the server protects itself from connection floods
+
+Usage:
+  porter protect
+  porter protect <level>
+
+Levels:
+  off
+      No connection limits. Addresses blocked with porter block stay out
+  low
+      40 new connections per IP in 10 s, 30 open at once, 10 s to send the
+      handshake, a 5 minute block for an IP that goes over
+  medium
+      15 new connections per IP in 10 s, 10 open at once, 5 s for the
+      handshake, a 15 minute block [default]
+  high
+      6 new connections per IP in 10 s, 4 open at once, 3 s for the
+      handshake, a 60 minute block. Players behind one shared address,
+      such as a school network, may hit it
+
+The limits count Java connections and new UDP flows (Bedrock, voice chat).
+Each server list refresh is one connection.
+
+Examples:
+  porter protect
+  porter protect high

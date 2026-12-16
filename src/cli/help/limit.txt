@@ -1,0 +1,18 @@
+Limit a tunnel's speed
+
+Usage:
+  porter limit <tunnel> <speed>
+  porter limit <tunnel> off
+
+The limit is shared by all players of the tunnel and applies to each
+direction on its own. Java traffic waits; UDP packets over the limit are
+dropped. The lowest limit is 64kbit.
+
+Speeds:
+  kbit, mbit, gbit   bits per second, like 20mbit
+  kb, mb, gb         bytes per second, like 5mb
+
+Examples:
+  porter limit play.example.com 20mbit
+  porter limit voice 2mbit
+  porter limit play.example.com off

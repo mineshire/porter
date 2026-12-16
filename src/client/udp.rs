@@ -1,3 +1,4 @@
+use crate::limit::Way;
 use crate::pump::Meter;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -75,6 +76,9 @@ impl Flows {
                 }
             };
             if let Some((socket, meter)) = target {
+                if !meter.limit.allow(Way::In, n - 4) {
+                    continue;
+                }
                 meter.inbound.fetch_add((n - 4) as u64, Ordering::Relaxed);
                 let _ = socket.send(&buf[4..n]).await;
             }
@@ -167,6 +171,9 @@ async fn back(
             }
         };
         *last.lock().unwrap() = Instant::now();
+        if !meter.limit.allow(Way::Out, n) {
+            continue;
+        }
         meter.outbound.fetch_add(n as u64, Ordering::Relaxed);
         let _ = udp.send(&buf[..12 + n]).await;
     }

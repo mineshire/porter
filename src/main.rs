@@ -3,6 +3,7 @@ mod cli;
 mod client;
 mod config;
 mod journal;
+mod limit;
 mod local;
 mod minecraft;
 mod paths;

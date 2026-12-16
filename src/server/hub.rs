@@ -1,10 +1,10 @@
 use super::bedrock;
+use super::guard::Guard;
 use super::peer::{Live, Peer};
-use crate::config::{self, Config, Kind, Token};
+use crate::config::{self, Kind, Token};
 use crate::minecraft;
 use crate::pump::Meter;
 use crate::wire::{Offer, Outcome};
-use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -14,6 +14,7 @@ use tokio::net::UdpSocket;
 use tokio::task::JoinHandle;
 
 const FLOW_IDLE: Duration = Duration::from_secs(60);
+const MOTD_SIZE: usize = 32767;
 
 struct Bedrock {
     peer: Arc<Peer>,
@@ -37,10 +38,12 @@ struct Flows {
 }
 
 pub struct Hub {
-    listen: String,
-    java_listen: String,
-    tokens: Mutex<Vec<Token>>,
-    peers: Mutex<HashMap<String, Arc<Peer>>>,
+    pub(super) listen: String,
+    pub(super) java_listen: String,
+    pub(super) tokens: Mutex<Vec<Token>>,
+    pub(super) peers: Mutex<HashMap<String, Arc<Peer>>>,
+    pub(super) motds: Mutex<HashMap<String, (String, String)>>,
+    pub guard: Arc<Guard>,
     java: Mutex<HashMap<String, (Arc<Peer>, String)>>,
     bedrock: Mutex<HashMap<u16, Bedrock>>,
     keys: Mutex<HashMap<[u8; 8], Arc<Peer>>>,
@@ -54,8 +57,10 @@ impl Hub {
         Hub {
             listen: config.listen,
             java_listen: config.java_listen,
+            guard: Guard::new(config.protection, &config.blocks),
             tokens: Mutex::new(config.tokens),
             peers: Mutex::new(HashMap::new()),
+            motds: Mutex::new(HashMap::new()),
             java: Mutex::new(HashMap::new()),
             bedrock: Mutex::new(HashMap::new()),
             keys: Mutex::new(HashMap::new()),
@@ -133,6 +138,7 @@ impl Hub {
             let error = self.claim(peer, &offer, &meter).await.err();
             live.push(Live { offer, error, meter });
         }
+        self.keep_motds(peer, &live);
         let outcomes = live.iter().map(|t| Outcome { name: t.offer.name.clone(), error: t.error.clone() }).collect();
         *peer.tunnels.lock().unwrap() = live;
         outcomes
@@ -196,10 +202,33 @@ impl Hub {
         Some(Err(format!("UDP port {port} is already used by client {}", held.peer.name)))
     }
 
+    fn keep_motds(&self, peer: &Arc<Peer>, live: &[Live]) {
+        let mut motds = self.motds.lock().unwrap();
+        motds.retain(|_, (owner, _)| owner != &peer.name);
+        for tunnel in live.iter().filter(|t| t.error.is_none()) {
+            let (Some(host), Some(motd)) = (&tunnel.offer.host, &tunnel.offer.motd) else { continue };
+            if motd.len() <= MOTD_SIZE {
+                motds.insert(minecraft::normalize(host), (peer.name.clone(), motd.clone()));
+            }
+        }
+    }
+
+    fn lookup<T: Clone>(map: &HashMap<String, T>, host: &str) -> Option<T> {
+        map.get(host).or_else(|| minecraft::wildcards(host).find_map(|w| map.get(&w))).cloned()
+    }
+
     pub fn route(&self, host: &str) -> Option<(Arc<Peer>, String, Arc<Meter>)> {
-        let (peer, tunnel) = self.java.lock().unwrap().get(host).cloned()?;
+        let (peer, tunnel) = Self::lookup(&self.java.lock().unwrap(), host)?;
         let meter = peer.meter(&tunnel)?;
         Some((peer, tunnel, meter))
+    }
+
+    pub fn motd(&self, host: &str) -> Option<String> {
+        Self::lookup(&self.motds.lock().unwrap(), host).map(|(_, motd)| motd)
+    }
+
+    pub fn has_flow(&self, port: u16, player: SocketAddr) -> bool {
+        self.flows.lock().unwrap().by_player.contains_key(&(port, player))
     }
 
     pub fn flow_for(
@@ -250,6 +279,7 @@ impl Hub {
     }
 
     pub fn sweep(&self) {
+        self.guard.sweep();
         let mut flows = self.flows.lock().unwrap();
         let idle: Vec<u32> = flows.by_id.iter().filter(|(_, f)| f.last.elapsed() > FLOW_IDLE).map(|(id, _)| *id).collect();
         for id in idle {
@@ -258,57 +288,5 @@ impl Hub {
                 flow.meter.players.fetch_sub(1, Ordering::Relaxed);
             }
         }
-    }
-
-    pub fn answer(&self, command: &str) -> Value {
-        match command {
-            "status" => self.status(),
-            "reload" => match self.reload() {
-                Ok(()) => json!({ "ok": true }),
-                Err(error) => json!({ "error": error }),
-            },
-            other => json!({ "error": format!("unknown request {other}") }),
-        }
-    }
-
-    fn reload(&self) -> Result<(), String> {
-        let Config::Server(config) = config::load()? else {
-            return Err("the settings file now says client; restart Porter".into());
-        };
-        let names: Vec<String> = config.tokens.iter().map(|t| t.name.clone()).collect();
-        *self.tokens.lock().unwrap() = config.tokens;
-        for peer in self.peers.lock().unwrap().values() {
-            if !names.contains(&peer.name) {
-                peer.gone.notify_one();
-            }
-        }
-        Ok(())
-    }
-
-    fn status(&self) -> Value {
-        let peers: Vec<Arc<Peer>> = self.peers.lock().unwrap().values().cloned().collect();
-        let clients: Vec<Value> = peers
-            .iter()
-            .map(|peer| {
-                let tunnels: Vec<Value> = peer
-                    .tunnels
-                    .lock()
-                    .unwrap()
-                    .iter()
-                    .map(|t| {
-                        json!({
-                            "name": t.offer.name,
-                            "kind": t.offer.kind,
-                            "host": t.offer.host,
-                            "port": t.offer.port,
-                            "error": t.error,
-                            "meter": t.meter.json(),
-                        })
-                    })
-                    .collect();
-                json!({ "name": peer.name, "addr": peer.addr.to_string(), "since": peer.since, "tunnels": tunnels })
-            })
-            .collect();
-        json!({ "role": "server", "listen": self.listen, "javaListen": self.java_listen, "clients": clients })
     }
 }

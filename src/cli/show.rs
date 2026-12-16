@@ -1,3 +1,5 @@
+use crate::config::Level;
+use crate::limit;
 use crate::local;
 use serde_json::Value;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -30,6 +32,31 @@ pub fn ago(since: u64) -> String {
     } else {
         "under a minute".to_string()
     }
+}
+
+pub fn left(secs: u64) -> String {
+    match secs {
+        0..60 => format!("{secs}s"),
+        60..3600 => format!("{}m", secs.div_ceil(60)),
+        _ => format!("{}h {}m", secs / 3600, secs % 3600 / 60),
+    }
+}
+
+fn speed(tunnel: &Value) -> String {
+    tunnel["limit"].as_u64().map(limit::shown).unwrap_or_else(|| "-".to_string())
+}
+
+fn protection(value: &Value) {
+    let guard = &value["protection"];
+    let Ok(level) = serde_json::from_value::<Level>(guard["level"].clone()) else { return };
+    println!("Protection {}", super::guard::rules_line(level));
+    let number = |key: &str| guard[key].as_u64().unwrap_or(0);
+    println!(
+        "  {} blocked by hand, {} blocked automatically, {} connections refused in the last hour",
+        number("blocked"),
+        number("banned"),
+        number("refused")
+    );
 }
 
 pub fn table(rows: &[Vec<String>]) {
@@ -74,6 +101,7 @@ pub fn status() -> Result<(), String> {
                 text(&value, "listen"),
                 text(&value, "javaListen")
             );
+            protection(&value);
             clients_of(&value);
             Ok(())
         }
@@ -92,8 +120,9 @@ pub fn clients_of(value: &Value) {
         return;
     }
     for client in clients {
+        let rtt = client["rtt"].as_u64().map(|ms| format!(", {ms} ms")).unwrap_or_default();
         println!(
-            "\n{}  from {}, connected for {}",
+            "\n{}  from {}, connected for {}{rtt}",
             text(&client, "name"),
             text(&client, "addr"),
             ago(client["since"].as_u64().unwrap_or(0))
@@ -103,7 +132,8 @@ pub fn clients_of(value: &Value) {
             println!("  No tunnels.");
             continue;
         }
-        let mut rows = vec![vec!["TUNNEL".into(), "ADDRESS".into(), "PLAYERS".into(), "IN".into(), "OUT".into()]];
+        let mut rows =
+            vec![vec!["TUNNEL".into(), "ADDRESS".into(), "PLAYERS".into(), "IN".into(), "OUT".into(), "LIMIT".into()]];
         for tunnel in &tunnels {
             rows.push(vec![
                 text(tunnel, "name"),
@@ -111,6 +141,7 @@ pub fn clients_of(value: &Value) {
                 players(tunnel),
                 size(count(tunnel, "inbound")),
                 size(count(tunnel, "outbound")),
+                speed(tunnel),
             ]);
         }
         table(&rows);
@@ -137,8 +168,15 @@ pub fn tunnels_of(value: &Value) {
         return;
     }
     println!();
-    let mut rows =
-        vec![vec!["NAME".into(), "ADDRESS".into(), "TO".into(), "PLAYERS".into(), "IN".into(), "OUT".into()]];
+    let mut rows = vec![vec![
+        "NAME".into(),
+        "ADDRESS".into(),
+        "TO".into(),
+        "PLAYERS".into(),
+        "IN".into(),
+        "OUT".into(),
+        "LIMIT".into(),
+    ]];
     for tunnel in &tunnels {
         let mut to = text(tunnel, "to");
         if tunnel["proxyProtocol"].as_bool() == Some(true) {
@@ -151,6 +189,7 @@ pub fn tunnels_of(value: &Value) {
             players(tunnel),
             size(count(tunnel, "inbound")),
             size(count(tunnel, "outbound")),
+            speed(tunnel),
         ]);
     }
     table(&rows);

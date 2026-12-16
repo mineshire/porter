@@ -1,5 +1,5 @@
 use std::io;
-use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 const MAX_PACKET: usize = 4096;
 
@@ -13,7 +13,7 @@ fn bad(text: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, text.to_string())
 }
 
-pub async fn read(stream: &mut (impl AsyncRead + Unpin)) -> io::Result<Handshake> {
+async fn frame(stream: &mut (impl AsyncRead + Unpin)) -> io::Result<(Vec<u8>, usize)> {
     let mut raw = Vec::with_capacity(64);
     let mut len = 0usize;
     for shift in 0..3 {
@@ -36,8 +36,26 @@ pub async fn read(stream: &mut (impl AsyncRead + Unpin)) -> io::Result<Handshake
     let start = raw.len();
     raw.resize(start + len, 0);
     stream.read_exact(&mut raw[start..]).await?;
+    Ok((raw, start))
+}
+
+pub async fn read(stream: &mut (impl AsyncRead + Unpin)) -> io::Result<Handshake> {
+    let (raw, start) = frame(stream).await?;
     let (host, next) = parse(&raw[start..]).ok_or_else(|| bad("not a Minecraft handshake"))?;
     Ok(Handshake { host, next, raw })
+}
+
+pub async fn answer_status(stream: &mut (impl AsyncRead + AsyncWrite + Unpin), status: &str) -> io::Result<()> {
+    let (request, start) = frame(stream).await?;
+    if request.get(start) != Some(&0x00) {
+        return Err(bad("not a status request"));
+    }
+    stream.write_all(&text_packet(status)).await?;
+    let (ping, start) = frame(stream).await?;
+    if ping.get(start) == Some(&0x01) {
+        stream.write_all(&ping).await?;
+    }
+    Ok(())
 }
 
 pub fn parse(body: &[u8]) -> Option<(String, i32)> {
@@ -60,6 +78,17 @@ pub fn normalize(host: &str) -> String {
 }
 
 pub fn valid_host(host: &str) -> bool {
+    match host.strip_prefix("*.") {
+        Some(rest) => rest.contains('.') && plain_host(rest),
+        None => plain_host(host),
+    }
+}
+
+pub fn wildcards(host: &str) -> impl Iterator<Item = String> + '_ {
+    host.match_indices('.').map(move |(at, _)| format!("*{}", &host[at..]))
+}
+
+fn plain_host(host: &str) -> bool {
     !host.is_empty()
         && host.len() <= 253
         && host.split('.').all(|label| {
@@ -97,10 +126,13 @@ fn write_varint(out: &mut Vec<u8>, value: i32) {
 }
 
 pub fn disconnect(text: &str) -> Vec<u8> {
-    let json = serde_json::json!({ "text": text }).to_string();
+    text_packet(&serde_json::json!({ "text": text }).to_string())
+}
+
+fn text_packet(text: &str) -> Vec<u8> {
     let mut body = vec![0x00];
-    write_varint(&mut body, json.len() as i32);
-    body.extend_from_slice(json.as_bytes());
+    write_varint(&mut body, text.len() as i32);
+    body.extend_from_slice(text.as_bytes());
     let mut out = Vec::with_capacity(body.len() + 3);
     write_varint(&mut out, body.len() as i32);
     out.extend_from_slice(&body);
@@ -144,6 +176,29 @@ mod tests {
     async fn refuses_a_legacy_ping_and_junk() {
         assert!(read(&mut [0xFEu8, 0x01].as_slice()).await.is_err());
         assert!(read(&mut [0x03u8, 0x01, 0x02, 0x03].as_slice()).await.is_err());
+    }
+
+    #[test]
+    fn wildcards_go_from_the_closest_name_outwards() {
+        let found: Vec<String> = wildcards("a.b.example.com").collect();
+        assert_eq!(found, ["*.b.example.com", "*.example.com", "*.com"]);
+        assert!(valid_host("*.example.com"));
+        assert!(!valid_host("*.com"));
+        assert!(!valid_host("a.*.example.com"));
+    }
+
+    #[tokio::test]
+    async fn answers_a_status_request_and_its_ping() {
+        let (mut player, mut porter) = tokio::io::duplex(4096);
+        let status = r#"{"description":{"text":"Offline"}}"#;
+        let served = tokio::spawn(async move { answer_status(&mut porter, status).await });
+        player.write_all(&[0x01, 0x00, 0x09, 0x01, 1, 2, 3, 4, 5, 6, 7, 8]).await.unwrap();
+        let (reply, start) = frame(&mut player).await.unwrap();
+        assert_eq!(reply[start], 0x00);
+        assert!(String::from_utf8_lossy(&reply).contains("Offline"));
+        let (pong, start) = frame(&mut player).await.unwrap();
+        assert_eq!(&pong[start..], &[0x01, 1, 2, 3, 4, 5, 6, 7, 8]);
+        served.await.unwrap().unwrap();
     }
 
     #[test]

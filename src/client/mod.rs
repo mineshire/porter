@@ -1,3 +1,4 @@
+pub mod motd;
 mod pool;
 mod session;
 mod udp;
@@ -10,7 +11,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tokio::sync::watch;
+use tokio::sync::{watch, Notify};
 
 #[derive(Default)]
 struct Status {
@@ -26,6 +27,8 @@ pub struct State {
     config: watch::Sender<ClientConfig>,
     status: Mutex<Status>,
     meters: Mutex<HashMap<String, Arc<Meter>>>,
+    down: Mutex<Vec<String>>,
+    refresh: Notify,
 }
 
 pub fn now_ms() -> u64 {
@@ -35,11 +38,15 @@ pub fn now_ms() -> u64 {
 pub async fn run(config: ClientConfig) -> Result<(), String> {
     let asks = local::listen()?;
     let state = Arc::new(State {
-        config: watch::Sender::new(config),
+        config: watch::Sender::new(ClientConfig::default()),
         status: Mutex::new(Status::default()),
         meters: Mutex::new(HashMap::new()),
+        down: Mutex::new(Vec::new()),
+        refresh: Notify::new(),
     });
+    state.take(config);
     tokio::spawn(session::keep_linked(state.clone()));
+    tokio::spawn(motd::watch(state.clone()));
     let watched = state.clone();
     tokio::spawn(crate::update::watch(Arc::new(move || crate::update::players(&watched.report()))));
     local::answer_all(asks, move |command| state.answer(command)).await;
@@ -47,6 +54,21 @@ pub async fn run(config: ClientConfig) -> Result<(), String> {
 }
 
 impl State {
+    fn take(&self, config: ClientConfig) {
+        for tunnel in &config.tunnels {
+            self.meter(&tunnel.name).limit.set(tunnel.limit);
+        }
+        self.config.send_replace(config);
+    }
+
+    fn rtt_now(&self) -> Option<u64> {
+        self.status.lock().unwrap().rtt
+    }
+
+    fn down_now(&self) -> Vec<String> {
+        self.down.lock().unwrap().clone()
+    }
+
     fn meter(&self, tunnel: &str) -> Arc<Meter> {
         self.meters.lock().unwrap().entry(tunnel.to_string()).or_default().clone()
     }
@@ -86,7 +108,7 @@ impl State {
             "status" => self.report(),
             "reload" => match config::load() {
                 Ok(Config::Client(config)) => {
-                    self.config.send_replace(config);
+                    self.take(config);
                     json!({ "ok": true })
                 }
                 Ok(Config::Server(_)) => json!({ "error": "the settings file now says server; restart Porter" }),
@@ -110,6 +132,8 @@ impl State {
                     "port": t.port,
                     "to": t.to,
                     "proxyProtocol": t.proxy_protocol,
+                    "motd": t.motd,
+                    "limit": t.limit,
                     "error": status.results.get(&t.name).cloned().flatten(),
                     "meter": self.meter(&t.name).json(),
                 })

@@ -1,6 +1,10 @@
 Show whether Porter is running, its connection or clients, the tunnels and
 the players
 
+On the server it also shows the protection level, blocked addresses,
+refused connections in the last hour and each client's ping. Speed limits
+are in the LIMIT column.
+
 Usage: porter status
 
 Examples:

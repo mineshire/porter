@@ -1,5 +1,6 @@
+use super::guard::Ticket;
 use super::hub::Hub;
-use crate::minecraft;
+use crate::minecraft::{self, Handshake};
 use crate::pump;
 use crate::wire::{self, Opening};
 use std::net::SocketAddr;
@@ -9,14 +10,15 @@ use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::timeout;
 
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
+const STATUS_WAIT: Duration = Duration::from_secs(5);
 const STATUS: i32 = 1;
 
 pub async fn accept(listener: TcpListener, hub: Arc<Hub>) {
     loop {
         match listener.accept().await {
             Ok((stream, addr)) => {
-                tokio::spawn(player(stream, addr, hub.clone()));
+                let Some(ticket) = hub.guard.admit(addr.ip()) else { continue };
+                tokio::spawn(player(stream, addr, hub.clone(), ticket));
             }
             Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
         }
@@ -30,15 +32,30 @@ async fn refuse(stream: &mut TcpStream, next: i32, text: &str) {
     }
 }
 
-async fn player(mut stream: TcpStream, addr: SocketAddr, hub: Arc<Hub>) {
+async fn offline(stream: &mut TcpStream, handshake: &Handshake, hub: &Hub, linked: bool) {
+    match hub.motd(&handshake.host) {
+        Some(status) if handshake.next == STATUS => {
+            let _ = timeout(STATUS_WAIT, minecraft::answer_status(stream, &status)).await;
+            let _ = stream.shutdown().await;
+        }
+        Some(_) => refuse(stream, handshake.next, "This server is offline right now. Try again later.").await,
+        None if linked => {
+            refuse(stream, handshake.next, "The server can't be reached right now. Try again in a moment.").await
+        }
+        None => refuse(stream, handshake.next, "No server is linked to this address.").await,
+    }
+}
+
+async fn player(mut stream: TcpStream, addr: SocketAddr, hub: Arc<Hub>, _ticket: Ticket) {
     let _ = stream.set_nodelay(true);
-    let Ok(Ok(handshake)) = timeout(HANDSHAKE_TIMEOUT, minecraft::read(&mut stream)).await else { return };
+    let Ok(Ok(handshake)) = timeout(hub.guard.handshake(), minecraft::read(&mut stream)).await else { return };
     let Some((peer, tunnel, meter)) = hub.route(&handshake.host) else {
-        refuse(&mut stream, handshake.next, "No server is linked to this address.").await;
+        offline(&mut stream, &handshake, &hub, false).await;
         return;
     };
-    let Some(mut link) = peer.take().await else {
-        refuse(&mut stream, handshake.next, "The server can't be reached right now. Try again in a moment.").await;
+    let link = if peer.is_down(&tunnel) { None } else { peer.take().await };
+    let Some(mut link) = link else {
+        offline(&mut stream, &handshake, &hub, true).await;
         return;
     };
     let via = stream.local_addr().unwrap_or(addr);

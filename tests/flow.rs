@@ -52,6 +52,13 @@ impl Node {
         }
     }
 
+    fn stop(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+
     fn until(&self, args: &[&str], wanted: &str) -> String {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
@@ -91,12 +98,16 @@ fn varint(out: &mut Vec<u8>, mut value: u32) {
 }
 
 fn handshake(host: &str) -> Vec<u8> {
+    handshake_for(host, 2)
+}
+
+fn handshake_for(host: &str, next: u32) -> Vec<u8> {
     let mut body = vec![0x00];
     varint(&mut body, 769);
     varint(&mut body, host.len() as u32);
     body.extend_from_slice(host.as_bytes());
     body.extend_from_slice(&25565u16.to_be_bytes());
-    varint(&mut body, 2);
+    varint(&mut body, next);
     let mut out = Vec::new();
     varint(&mut out, body.len() as u32);
     out.extend_from_slice(&body);
@@ -209,4 +220,90 @@ fn players_reach_servers_behind_a_client() {
 
     server.expect(&["token", "revoke", "home"]);
     client.until(&["status"], "Not connected");
+}
+
+fn answer(java: u16, sent: &[u8]) -> String {
+    let mut stream = TcpStream::connect(("127.0.0.1", java)).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    stream.write_all(sent).unwrap();
+    let mut got = Vec::new();
+    let _ = stream.read_to_end(&mut got);
+    String::from_utf8_lossy(&got).to_string()
+}
+
+#[test]
+fn wildcards_offline_messages_blocks_and_limits() {
+    let (control, java) = (free_port(), free_port());
+    let game = echo_tcp();
+
+    let mut server = Node::new("guard-server");
+    server.expect(&["init", "server"]);
+    server.edit(|c| {
+        c["listen"] = format!("127.0.0.1:{control}").into();
+        c["javaListen"] = format!("127.0.0.1:{java}").into();
+    });
+    let made = server.expect(&["token", "new", "home"]);
+    let token = made.split_whitespace().find(|w| w.len() == 73 && w.as_bytes()[8] == b'.').unwrap().to_string();
+    assert!(server.expect(&["protect"]).contains("medium"));
+    server.start();
+
+    let mut client = Node::new("guard-client");
+    client.expect(&["init", "client"]);
+    client.start();
+    client.expect(&["connect", &format!("127.0.0.1:{control}"), "--token", &token]);
+
+    let to = format!("127.0.0.1:{game}");
+    let added = client.expect(&["add", "java", "*.wild.test", "--to", &to]);
+    assert!(added.contains("wildcard.wild.test is live"), "{added}");
+    let mut sent = handshake("deep.a.wild.test");
+    sent.extend_from_slice(b"hi");
+    assert_eq!(player(java, "deep.a.wild.test", b"hi", sent.len()), sent);
+
+    let on = client.expect(&["motd", "on", "wildcard.wild.test"]);
+    assert!(on.contains("motd.json"), "{on}");
+    let file = client.dir.join("motd/wildcard.wild.test/motd.json");
+    std::fs::write(&file, r#"{"description":"Gone fishing","maxPlayers":20}"#).unwrap();
+    client.expect(&["motd", "on", "wildcard.wild.test"]);
+
+    assert!(client.expect(&["limit", "wildcard.wild.test", "20mbit"]).contains("20 Mbit/s"));
+    assert!(client.expect(&["tunnels"]).contains("20 Mbit/s"));
+    assert!(client.porter(&["limit", "wildcard.wild.test", "1kbit"]).1.contains("too low"));
+    server.until(&["clients"], "20 Mbit/s");
+
+    server.expect(&["block", "127.0.0.1"]);
+    assert!(server.expect(&["blocks"]).contains("127.0.0.1"));
+    assert_eq!(answer(java, &handshake("x.wild.test")), "");
+    server.expect(&["unblock", "127.0.0.1"]);
+    assert!(server.porter(&["unblock", "127.0.0.1"]).1.contains("not blocked"));
+
+    assert!(server.expect(&["protect", "high"]).contains("high: 6 new connections"));
+    assert!(server.expect(&["status"]).contains("Protection high"));
+    server.expect(&["protect", "off"]);
+
+    let dead = format!("127.0.0.1:{}", free_port());
+    client.expect(&["add", "java", "down.test", "--to", &dead]);
+    client.expect(&["motd", "on", "down.test"]);
+    let mut asked = handshake_for("down.test", 1);
+    asked.extend_from_slice(&[0x01, 0x00]);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !answer(java, &asked).contains("This server is offline") {
+        assert!(Instant::now() < deadline, "the offline message never showed for a stopped Minecraft server");
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    assert!(answer(java, &handshake("down.test")).contains("offline right now"));
+
+    client.stop();
+    let mut ping = handshake_for("x.wild.test", 1);
+    ping.extend_from_slice(&[0x01, 0x00]);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let offline = loop {
+        let got = answer(java, &ping);
+        if got.contains("Gone fishing") || Instant::now() > deadline {
+            break got;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    assert!(offline.contains("Gone fishing") && offline.contains(r#""max":20"#), "{offline}");
+    assert!(answer(java, &handshake("x.wild.test")).contains("offline right now"));
+    assert!(answer(java, &handshake("nobody.test")).contains("No server is linked"));
 }

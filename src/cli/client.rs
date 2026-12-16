@@ -1,6 +1,7 @@
 use super::{args, show};
 use crate::auth;
 use crate::config::{self, ClientConfig, Config, Kind, Tunnel, CONTROL_PORT};
+use crate::limit;
 use crate::local;
 use crate::minecraft;
 use serde_json::Value;
@@ -16,6 +17,8 @@ pub fn run(command: &str, rest: &[String]) -> Result<(), String> {
         "connect" => connect(config, rest),
         "add" => add(config, rest),
         "remove" => remove(config, rest),
+        "motd" => super::motd::run(config, rest),
+        "limit" => super::limit::run(config, rest),
         _ => tunnels(config),
     }
 }
@@ -34,7 +37,7 @@ fn registered() -> u64 {
     local::ask("status").ok().and_then(|v| v["registered"].as_u64()).unwrap_or(0)
 }
 
-fn apply(config: ClientConfig) -> Result<Option<Value>, String> {
+pub(super) fn apply(config: ClientConfig) -> Result<Option<Value>, String> {
     let before = registered();
     config::save(&Config::Client(config))?;
     if !local::running() {
@@ -91,19 +94,25 @@ fn tunnel(args: &args::Args) -> Result<Tunnel, String> {
     let kind = args.positional.first().ok_or(USAGE_ADD)?;
     let target = args.positional.get(1).ok_or(USAGE_ADD)?;
     let proxy_protocol = args.flag("proxy-protocol");
+    let limit = args.value("limit").map(limit::parse).transpose()?;
     let tunnel = match kind.as_str() {
         "java" => {
             let host = minecraft::normalize(target);
             if !minecraft::valid_host(&host) {
-                return Err(format!("{target} is not a hostname. Use the address players type, like play.example.com"));
+                return Err(format!(
+                    "{target} is not a hostname. Use the address players type, like play.example.com or *.example.com"
+                ));
             }
+            let name = args.value("name").map(String::from).unwrap_or_else(|| host.replace('*', "wildcard"));
             Tunnel {
-                name: args.value("name").unwrap_or(&host).to_string(),
+                name,
                 kind: Kind::Java,
                 host: Some(host),
                 port: None,
                 to: args.value("to").unwrap_or("127.0.0.1:25565").to_string(),
                 proxy_protocol,
+                motd: false,
+                limit,
             }
         }
         "bedrock" | "udp" => {
@@ -120,6 +129,8 @@ fn tunnel(args: &args::Args) -> Result<Tunnel, String> {
                 port: Some(port),
                 to: args.value("to").map(String::from).unwrap_or(to),
                 proxy_protocol: false,
+                motd: false,
+                limit,
             }
         }
         _ => return Err(USAGE_ADD.into()),
@@ -137,7 +148,7 @@ fn tunnel(args: &args::Args) -> Result<Tunnel, String> {
 }
 
 fn add(mut config: ClientConfig, rest: &[String]) -> Result<(), String> {
-    let args = args::parse(rest, &["to", "name"], &["proxy-protocol"])?;
+    let args = args::parse(rest, &["to", "name", "limit"], &["proxy-protocol"])?;
     let tunnel = tunnel(&args)?;
     if config.tunnels.iter().any(|t| t.name == tunnel.name) {
         return Err(format!("A tunnel named {} already exists. Pick another with --name.", tunnel.name));
@@ -171,6 +182,10 @@ fn add(mut config: ClientConfig, rest: &[String]) -> Result<(), String> {
             tunnel.to
         ),
         (Some(host), _) if host.parse::<std::net::IpAddr>().is_ok() => format!("Players join at {host}."),
+        (Some(host), _) if host.starts_with("*.") => format!(
+            "Players join at any name under {}. Point a wildcard DNS record {host} at the server's IP.",
+            &host[2..]
+        ),
         (Some(host), _) => format!("Players join at {host}. Point its DNS A record at the server's IP."),
         (None, Some(server)) => format!("Players join at {server} port {}.", tunnel.port.unwrap_or(0)),
         (None, None) => format!("Players join at the server's address, port {}.", tunnel.port.unwrap_or(0)),

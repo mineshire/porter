@@ -1,6 +1,9 @@
 mod args;
 mod client;
+mod guard;
+mod limit;
 mod manual;
+mod motd;
 mod server;
 mod show;
 mod system;
@@ -42,7 +45,8 @@ pub fn run(args: &[String]) -> i32 {
         Some("uninstall") => system::uninstall(rest),
         Some("update") => update::run(rest),
         Some(command @ ("token" | "clients")) => server::run(command, rest),
-        Some(command @ ("connect" | "add" | "remove" | "tunnels")) => client::run(command, rest),
+        Some(command @ ("protect" | "block" | "unblock" | "blocks")) => guard::run(command, rest),
+        Some(command @ ("connect" | "add" | "remove" | "tunnels" | "motd" | "limit")) => client::run(command, rest),
         Some(other) => {
             eprintln!("Unknown command: {other}\n\n{}", manual::menu());
             return 2;

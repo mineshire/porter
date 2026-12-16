@@ -1,0 +1,20 @@
+Block an IP address, unblock it, or list blocked addresses
+
+Usage:
+  porter block <ip>
+  porter unblock <ip>
+  porter blocks
+
+Commands:
+  block <ip>
+      Refuse new Java connections and all UDP traffic from <ip> until it
+      is unblocked. A player already in game from it stays until they leave
+  unblock <ip>
+      Remove a block, including an automatic one from porter protect
+  blocks
+      List addresses blocked by hand and automatic blocks with the time left
+
+Examples:
+  porter block 203.0.113.7
+  porter unblock 203.0.113.7
+  porter blocks

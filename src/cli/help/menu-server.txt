@@ -3,6 +3,8 @@ Usage: porter <command> [options]
 Commands:
   token       Make, list or revoke tokens for client machines
   clients     Show connected clients with their tunnels and players
+  protect     Show or change the protection level
+  block       Block an IP address (unblock and blocks undo and list)
   status      Show the clients, tunnels and players
   logs        Show Porter's log
   update      Install the newest version now
@@ -20,5 +22,7 @@ Examples:
   porter token new home
   porter token list
   porter clients
+  porter protect high
+  porter block 203.0.113.7
   porter logs --follow
   porter help token

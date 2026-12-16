@@ -25,6 +25,8 @@ pub struct Peer {
     pub since: u64,
     pub key: [u8; 8],
     pub udp_addr: Mutex<Option<SocketAddr>>,
+    pub rtt: Mutex<Option<u64>>,
+    pub down: Mutex<Vec<String>>,
     pub tunnels: Mutex<Vec<Live>>,
     pub out: mpsc::UnboundedSender<Msg>,
     pub gone: Notify,
@@ -41,6 +43,8 @@ impl Peer {
             since,
             key: crate::auth::random::<8>(),
             udp_addr: Mutex::new(None),
+            rtt: Mutex::new(None),
+            down: Mutex::new(Vec::new()),
             tunnels: Mutex::new(Vec::new()),
             out,
             gone: Notify::new(),
@@ -52,6 +56,10 @@ impl Peer {
     pub fn meter(&self, tunnel: &str) -> Option<Arc<Meter>> {
         let tunnels = self.tunnels.lock().unwrap();
         tunnels.iter().find(|t| t.offer.name == tunnel && t.error.is_none()).map(|t| t.meter.clone())
+    }
+
+    pub fn is_down(&self, tunnel: &str) -> bool {
+        self.down.lock().unwrap().iter().any(|t| t == tunnel)
     }
 
     pub fn give(&self, stream: TcpStream) {
@@ -125,7 +133,9 @@ async fn control(stream: TcpStream, addr: SocketAddr, name: String, hub: Arc<Hub
                     let results = hub.register(&peer, tunnels).await;
                     let _ = peer.out.send(Msg::Registered { results, udp_key: crate::auth::hex(&peer.key) });
                 }
-                Ok(Ok(Msg::Ping { at })) => {
+                Ok(Ok(Msg::Ping { at, rtt, down })) => {
+                    *peer.rtt.lock().unwrap() = rtt;
+                    *peer.down.lock().unwrap() = down;
                     let _ = peer.out.send(Msg::Pong { at });
                 }
                 Ok(Ok(_)) => {}
