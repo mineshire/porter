@@ -5,7 +5,7 @@ Commands:
   add         Add a tunnel for Java, Bedrock or another UDP port
   remove      Remove a tunnel
   tunnels     List tunnels with players and traffic
-  motd        Turn a tunnel's offline message on or off
+  motd        Show, turn on or turn off the offline message
   limit       Limit a tunnel's speed
   status      Show the connection, tunnels and players
   logs        Show Porter's log
@@ -25,7 +25,7 @@ Examples:
   porter add java play.example.com
   porter add bedrock 19132
   porter add udp 24454 --name voice
-  porter motd on play.example.com
+  porter motd on
   porter limit play.example.com 20mbit
   porter tunnels
   porter help add

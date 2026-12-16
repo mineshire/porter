@@ -111,7 +111,6 @@ fn tunnel(args: &args::Args) -> Result<Tunnel, String> {
                 port: None,
                 to: args.value("to").unwrap_or("127.0.0.1:25565").to_string(),
                 proxy_protocol,
-                motd: false,
                 limit,
             }
         }
@@ -129,7 +128,6 @@ fn tunnel(args: &args::Args) -> Result<Tunnel, String> {
                 port: Some(port),
                 to: args.value("to").map(String::from).unwrap_or(to),
                 proxy_protocol: false,
-                motd: false,
                 limit,
             }
         }

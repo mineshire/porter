@@ -3,7 +3,7 @@ Usage: porter <command> [options]
 Commands:
   token       Make, list or revoke tokens for client machines
   clients     Show connected clients with their tunnels and players
-  protect     Show or change the protection level
+  protect     Show the protection panel or change the level
   block       Block an IP address (unblock and blocks undo and list)
   status      Show the clients, tunnels and players
   logs        Show Porter's log

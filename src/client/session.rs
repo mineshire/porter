@@ -1,6 +1,6 @@
 use super::{motd, now_ms, pool, udp::Flows, State};
 use crate::auth;
-use crate::config::ClientConfig;
+use crate::config::{ClientConfig, Kind};
 use crate::wire::{self, Msg, Offer};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -35,6 +35,7 @@ fn link(config: &ClientConfig) -> Result<Link, String> {
 }
 
 fn offers(config: &ClientConfig) -> Vec<Offer> {
+    let message = config.motd.then(|| motd::load().map_err(|e| eprintln!("Offline message: {e}")).ok()).flatten();
     config
         .tunnels
         .iter()
@@ -43,9 +44,7 @@ fn offers(config: &ClientConfig) -> Vec<Offer> {
             kind: t.kind,
             host: t.host.clone(),
             port: t.port,
-            motd: motd::served(t)
-                .then(|| motd::load(&t.name).map_err(|e| eprintln!("Tunnel {}: {e}", t.name)).ok())
-                .flatten(),
+            motd: message.clone().filter(|_| t.kind == Kind::Java),
             limit: t.limit,
         })
         .collect()
@@ -133,6 +132,7 @@ async fn session(
     let mut ping = tokio::time::interval(PING);
     let mut heard = Instant::now();
     let mut up = false;
+    let mut waiting = false;
     loop {
         tokio::select! {
             msg = inbox.recv() => {
@@ -164,7 +164,10 @@ async fn session(
                             tasks.spawn(flows.clone().open(id, target.to, meter));
                         }
                     }
-                    Some(Msg::Pong { at }) => state.rtt(now_ms().saturating_sub(at)),
+                    Some(Msg::Pong { at }) => {
+                        waiting = false;
+                        state.rtt(now_ms().saturating_sub(at));
+                    }
                     Some(_) => {}
                 }
             }
@@ -172,7 +175,12 @@ async fn session(
                 if heard.elapsed() > SILENCE {
                     return (lost("The server stopped answering".into()), up);
                 }
-                let ping = Msg::Ping { at: now_ms(), rtt: state.rtt_now(), down: state.down_now() };
+                if waiting {
+                    state.lost_ping();
+                }
+                waiting = true;
+                let (rtt, jitter, missed) = state.health_now();
+                let ping = Msg::Ping { at: now_ms(), rtt, jitter, lost: missed, down: state.down_now() };
                 if wire::send(&mut write, &ping).await.is_err() {
                     return (lost("The server closed the connection".into()), up);
                 }

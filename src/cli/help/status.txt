@@ -1,9 +1,13 @@
 Show whether Porter is running, its connection or clients, the tunnels and
 the players
 
-On the server it also shows the protection level, blocked addresses,
-refused connections in the last hour and each client's ping. Speed limits
-are in the LIMIT column.
+Health grades the link between the client and the server as Good, Fair or
+Poor from the last 12 pings (sent every 10 s): ping, jitter and lost pings.
+In game estimates a player's ping: their ping to the server machine plus
+the link's ping. On the server it also shows the protection level, blocked
+addresses and refused connections; the client shows the offline message
+and marks a stopped Minecraft server. Speed limits are in the LIMIT
+column.
 
 Usage: porter status
 

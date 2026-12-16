@@ -28,6 +28,10 @@ pub enum Msg {
         at: u64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rtt: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        jitter: Option<u64>,
+        #[serde(default)]
+        lost: u64,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         down: Vec<String>,
     },

@@ -1,65 +1,91 @@
 use super::State;
-use crate::config::{Kind, Tunnel};
+use crate::config::{ClientConfig, Kind};
 use crate::paths;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
 
-pub const FILE: &str = "motd.json";
+pub const TEXT: &str = "motd.txt";
+pub const SETTINGS: &str = "motd.json";
 pub const ICON: &str = "icon.png";
-pub const TEMPLATE: &str = r#"{
-  "description": {
-    "text": "This server is offline.\nTry again later.",
-    "color": "gray"
-  },
-  "version": "Offline",
-  "maxPlayers": 0
-}
-"#;
+pub const TEXT_TEMPLATE: &str = "\\u00a77This server is offline.\\n\\u00a78Try again later.\n";
+pub const SETTINGS_TEMPLATE: &str = "{\n  \"version\": \"Offline\",\n  \"maxPlayers\": 0\n}\n";
 const LARGEST: usize = 32767;
 const CHECK: Duration = Duration::from_secs(10);
 const PROBE: Duration = Duration::from_secs(2);
+const CODES: &str = "0123456789abcdefklmnorABCDEFKLMNOR";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Motd {
-    description: Value,
+struct Settings {
     #[serde(default = "offline")]
     version: String,
     #[serde(default)]
     max_players: u32,
 }
 
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { version: offline(), max_players: 0 }
+    }
+}
+
 fn offline() -> String {
     "Offline".to_string()
 }
 
-pub fn folder(tunnel: &str) -> PathBuf {
+pub fn folder() -> PathBuf {
     let config = paths::config();
-    config.parent().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/etc/porter")).join("motd").join(tunnel)
+    config.parent().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/etc/porter")).join("motd")
 }
 
-pub fn served(tunnel: &Tunnel) -> bool {
-    tunnel.motd && tunnel.kind == Kind::Java
-}
-
-pub fn load(tunnel: &str) -> Result<String, String> {
-    let dir = folder(tunnel);
-    let path = dir.join(FILE);
-    let text = std::fs::read_to_string(&path)
-        .map_err(|e| format!("Can't read {}: {e}. Make it again with: porter motd on {tunnel}", path.display()))?;
-    let motd: Motd = serde_json::from_str(&text).map_err(|e| format!("{} is not valid: {e}", path.display()))?;
-    if !(motd.description.is_string() || motd.description.is_object() || motd.description.is_array()) {
-        return Err(format!("{}: description must be text or a text component", path.display()));
+pub fn decode(text: &str) -> Value {
+    let text = text.trim_end();
+    if text.starts_with('{') || text.starts_with('[') {
+        if let Ok(component) = serde_json::from_str::<Value>(text) {
+            return component;
+        }
     }
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => match chars.next() {
+                Some('n') => out.push('\n'),
+                Some('u') => {
+                    let hex: String = chars.by_ref().take(4).collect();
+                    match u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
+                        Some(decoded) => out.push(decoded),
+                        None => {
+                            out.push_str("\\u");
+                            out.push_str(&hex);
+                        }
+                    }
+                }
+                Some(other) => out.push(other),
+                None => out.push('\\'),
+            },
+            '&' if chars.peek().is_some_and(|n| CODES.contains(*n)) => out.push('§'),
+            _ => out.push(c),
+        }
+    }
+    Value::String(out)
+}
+
+pub fn load() -> Result<String, String> {
+    let dir = folder();
+    let path = dir.join(TEXT);
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| format!("Can't read {}: {e}. Make it again with: porter motd on", path.display()))?;
+    let settings = settings(&dir.join(SETTINGS))?;
     let mut status = json!({
-        "version": { "name": motd.version, "protocol": -1 },
-        "players": { "max": motd.max_players, "online": 0 },
-        "description": motd.description,
+        "version": { "name": settings.version, "protocol": -1 },
+        "players": { "max": settings.max_players, "online": 0 },
+        "description": decode(&text),
     });
     if let Some(icon) = icon(&dir.join(ICON))? {
         status["favicon"] = format!("data:image/png;base64,{icon}").into();
@@ -71,14 +97,24 @@ pub fn load(tunnel: &str) -> Result<String, String> {
     Ok(status)
 }
 
-fn icon(path: &PathBuf) -> Result<Option<String>, String> {
+fn settings(path: &Path) -> Result<Settings, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("{} is not valid: {e}", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
+        Err(e) => Err(format!("Can't read {}: {e}", path.display())),
+    }
+}
+
+pub fn icon(path: &Path) -> Result<Option<String>, String> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(format!("Can't read {}: {e}", path.display())),
     };
     let png = bytes.starts_with(b"\x89PNG\r\n\x1a\n") && bytes.get(12..16) == Some(b"IHDR");
-    let size = bytes.get(16..24).map(|s| (u32::from_be_bytes(s[..4].try_into().unwrap()), u32::from_be_bytes(s[4..].try_into().unwrap())));
+    let size = bytes
+        .get(16..24)
+        .map(|s| (u32::from_be_bytes(s[..4].try_into().unwrap()), u32::from_be_bytes(s[4..].try_into().unwrap())));
     if !png || size != Some((64, 64)) {
         return Err(format!("{} must be a 64x64 PNG", path.display()));
     }
@@ -101,12 +137,18 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
-fn stamps(tunnels: &[Tunnel]) -> Vec<Option<SystemTime>> {
-    tunnels
-        .iter()
-        .filter(|t| served(t))
-        .flat_map(|t| [FILE, ICON].map(|f| std::fs::metadata(folder(&t.name).join(f)).and_then(|m| m.modified()).ok()))
-        .collect()
+pub fn watched(config: &ClientConfig) -> Vec<(String, String)> {
+    if !config.motd {
+        return Vec::new();
+    }
+    config.tunnels.iter().filter(|t| t.kind == Kind::Java).map(|t| (t.name.clone(), t.to.clone())).collect()
+}
+
+fn stamps(on: bool) -> Vec<Option<SystemTime>> {
+    if !on {
+        return Vec::new();
+    }
+    [TEXT, SETTINGS, ICON].iter().map(|f| std::fs::metadata(folder().join(f)).and_then(|m| m.modified()).ok()).collect()
 }
 
 async fn reachable(to: &str) -> bool {
@@ -118,15 +160,15 @@ pub async fn watch(state: Arc<State>) {
     let mut tick = tokio::time::interval(CHECK);
     loop {
         tick.tick().await;
-        let tunnels = state.config.borrow().tunnels.clone();
+        let config = state.config.borrow().clone();
         let mut down = Vec::new();
-        for tunnel in tunnels.iter().filter(|t| served(t)) {
-            if !reachable(&tunnel.to).await {
-                down.push(tunnel.name.clone());
+        for (name, to) in watched(&config) {
+            if !reachable(&to).await {
+                down.push(name);
             }
         }
         *state.down.lock().unwrap() = down;
-        let now = Some(stamps(&tunnels));
+        let now = Some(stamps(config.motd));
         if seen.is_some() && now != seen {
             state.refresh.notify_one();
         }
@@ -146,9 +188,22 @@ mod tests {
     }
 
     #[test]
-    fn the_template_is_a_valid_message() {
-        let motd: Motd = serde_json::from_str(TEMPLATE).unwrap();
-        assert_eq!(motd.version, "Offline");
-        assert!(motd.description.is_object());
+    fn a_pasted_server_properties_line_turns_into_text() {
+        let pasted = "Selam Kanka NAber\\u00a79sevil\\u015fiyorsun\\nIkinci &asatir";
+        assert_eq!(decode(pasted), Value::String("Selam Kanka NAber§9sevilşiyorsun\nIkinci §asatir".into()));
+        assert_eq!(decode("Tom & Jerry\n"), Value::String("Tom & Jerry".into()));
+        assert_eq!(decode("§cRed"), Value::String("§cRed".into()));
+    }
+
+    #[test]
+    fn a_pasted_text_component_stays_a_component() {
+        assert_eq!(decode(r#"{"text":"Hi","color":"red"}"#)["color"], "red");
+    }
+
+    #[test]
+    fn the_templates_read_back() {
+        assert_eq!(decode(TEXT_TEMPLATE), Value::String("§7This server is offline.\n§8Try again later.".into()));
+        let settings: Settings = serde_json::from_str(SETTINGS_TEMPLATE).unwrap();
+        assert_eq!(settings.version, "Offline");
     }
 }

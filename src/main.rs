@@ -2,6 +2,7 @@ mod auth;
 mod cli;
 mod client;
 mod config;
+mod health;
 mod journal;
 mod limit;
 mod local;

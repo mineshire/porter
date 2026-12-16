@@ -66,7 +66,9 @@ impl Hub {
                     "name": peer.name,
                     "addr": peer.addr.to_string(),
                     "since": peer.since,
-                    "rtt": *peer.rtt.lock().unwrap(),
+                    "rtt": peer.health.lock().unwrap().0,
+                    "jitter": peer.health.lock().unwrap().1,
+                    "lost": peer.health.lock().unwrap().2,
                     "tunnels": tunnels,
                 })
             })

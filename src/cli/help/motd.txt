@@ -1,21 +1,25 @@
-Turn a tunnel's offline message on or off
+Show, turn on or turn off the offline message
 
 Usage:
-  porter motd on <tunnel>
-  porter motd off <tunnel>
+  porter motd
+  porter motd on
+  porter motd off
 
-While this machine is disconnected or the Minecraft server is stopped,
-players see this message in their server list instead of "Can't connect
-to server", and players who join are told the server is offline.
-Java tunnels only.
+One message for every Java tunnel of this machine. While this machine is
+disconnected or a Minecraft server is stopped, players see it in their
+server list instead of "Can't connect to server", and players who join are
+told the server is offline. porter motd shows the files, whether it is on,
+and a coloured preview.
 
 Files:
-  /etc/porter/motd/<tunnel>/motd.json
-      The message. porter motd on writes a starting copy:
-        description  text or a text component, like in a server's status
-        version      shown in place of the player count [default: Offline]
-        maxPlayers   the number after the slash [default: 0]
-  /etc/porter/motd/<tunnel>/icon.png
+  /etc/porter/motd/motd.txt
+      The message. Paste a server.properties motd line or a MOTD maker's
+      output as it is. \u00a7 and § codes (like \u00a79), & codes (like &9)
+      and \n for the second line work. A JSON text component works too
+  /etc/porter/motd/motd.json
+      "version": shown in place of the player count [default: Offline]
+      "maxPlayers": the number after the slash [default: 0]
+  /etc/porter/motd/icon.png
       Optional server icon, a 64x64 PNG
 
 Changes to the files go live within 10 seconds. porter motd off keeps them.
@@ -23,5 +27,6 @@ The server keeps the message in memory, so after the server machine
 restarts it shows again once this machine reconnects.
 
 Examples:
-  porter motd on play.example.com
-  porter motd off play.example.com
+  porter motd on
+  porter motd
+  porter motd off

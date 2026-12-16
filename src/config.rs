@@ -63,6 +63,8 @@ pub struct ClientConfig {
     pub token: Option<String>,
     #[serde(default = "default_pool")]
     pub pool: usize,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub motd: bool,
     #[serde(default)]
     pub tunnels: Vec<Tunnel>,
 }
@@ -79,8 +81,6 @@ pub struct Tunnel {
     pub to: String,
     #[serde(default)]
     pub proxy_protocol: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub motd: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u64>,
 }
@@ -111,7 +111,7 @@ impl Default for ServerConfig {
 
 impl Default for ClientConfig {
     fn default() -> Self {
-        ClientConfig { server: None, token: None, pool: default_pool(), tunnels: Vec::new() }
+        ClientConfig { server: None, token: None, pool: default_pool(), motd: false, tunnels: Vec::new() }
     }
 }
 

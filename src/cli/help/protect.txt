@@ -4,6 +4,10 @@ Usage:
   porter protect
   porter protect <level>
 
+porter protect (or porter protection) shows the current level, every level
+side by side, the last hour's refused connections and blocks, and the
+commands of this part.
+
 Levels:
   off
       No connection limits. Addresses blocked with porter block stay out

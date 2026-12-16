@@ -4,8 +4,10 @@ mod guard;
 mod limit;
 mod manual;
 mod motd;
+mod paint;
 mod server;
 mod show;
+mod status;
 mod system;
 mod update;
 
@@ -40,12 +42,12 @@ pub fn run(args: &[String]) -> i32 {
         },
         Some("run") => daemon(),
         Some("init") => init(rest),
-        Some("status") => show::status(),
+        Some("status") => status::run(),
         Some("logs") => system::logs(rest),
         Some("uninstall") => system::uninstall(rest),
         Some("update") => update::run(rest),
         Some(command @ ("token" | "clients")) => server::run(command, rest),
-        Some(command @ ("protect" | "block" | "unblock" | "blocks")) => guard::run(command, rest),
+        Some(command @ ("protect" | "protection" | "block" | "unblock" | "blocks")) => guard::run(command, rest),
         Some(command @ ("connect" | "add" | "remove" | "tunnels" | "motd" | "limit")) => client::run(command, rest),
         Some(other) => {
             eprintln!("Unknown command: {other}\n\n{}", manual::menu());

@@ -1,4 +1,6 @@
+use super::paint;
 use super::show;
+use super::status::level_word;
 use crate::config::{self, Config, Level, ServerConfig};
 use crate::local;
 use crate::server::guard;
@@ -8,7 +10,7 @@ pub fn run(command: &str, rest: &[String]) -> Result<(), String> {
         return Err(format!("`porter {command}` works on the server. This machine is a client."));
     };
     match command {
-        "protect" => protect(config, rest.first().map(String::as_str)),
+        "protect" | "protection" => protect(config, rest.first().map(String::as_str)),
         "block" => block(config, rest.first()),
         "unblock" => unblock(config, rest.first()),
         _ => blocks(&config),
@@ -51,11 +53,7 @@ pub fn rules_line(level: Level) -> String {
 
 fn protect(mut config: ServerConfig, choice: Option<&str>) -> Result<(), String> {
     let level = match choice {
-        None => {
-            println!("Protection {}", rules_line(config.protection));
-            println!("\nChange it with: porter protect off|low|medium|high");
-            return Ok(());
-        }
+        None => return panel(&config),
         Some("off") => Level::Off,
         Some("low") => Level::Low,
         Some("medium") => Level::Medium,
@@ -63,8 +61,81 @@ fn protect(mut config: ServerConfig, choice: Option<&str>) -> Result<(), String>
         Some(other) => return Err(format!("{other} is not a level. Use: porter protect off|low|medium|high")),
     };
     config.protection = level;
-    save(config)?;
-    println!("Protection {}", rules_line(level));
+    save(config.clone())?;
+    println!("{} {}\n", paint::bold("Protection is now"), level_word(level));
+    panel(&config)
+}
+
+fn level_row(level: Level, current: Level) -> Vec<String> {
+    let mark = if level == current { paint::green("●") } else { " ".to_string() };
+    let name = if level == current { paint::bold(level_name(level)) } else { level_name(level).to_string() };
+    match guard::rules(level) {
+        None => vec![mark, name, "no limit".into(), "no limit".into(), "5 s".into(), "none".into()],
+        Some(r) => vec![
+            mark,
+            name,
+            format!("{} in 10 s", r.rate),
+            r.open.to_string(),
+            format!("{} s", r.handshake.as_secs()),
+            format!("{} min", r.ban.as_secs() / 60),
+        ],
+    }
+}
+
+fn panel(config: &ServerConfig) -> Result<(), String> {
+    let live = local::ask("status").ok();
+    let level = live
+        .as_ref()
+        .and_then(|v| serde_json::from_value::<Level>(v["protection"]["level"].clone()).ok())
+        .unwrap_or(config.protection);
+    println!("{}  {}", paint::bold("Protection"), level_word(level));
+    println!("  {}", paint::dim(&rules_line(level)));
+
+    println!("\n{}", paint::heading("Levels"));
+    let mut rows = vec![vec![
+        String::new(),
+        "LEVEL".to_string(),
+        "NEW CONNECTIONS PER IP".to_string(),
+        "OPEN AT ONCE".to_string(),
+        "HANDSHAKE".to_string(),
+        "BLOCK FOR".to_string(),
+    ]];
+    for each in [Level::Off, Level::Low, Level::Medium, Level::High] {
+        rows.push(level_row(each, level));
+    }
+    show::table(&rows);
+    println!("  {}", paint::dim("Java connections and new UDP flows count. Each server list refresh is one connection."));
+
+    println!("\n{}", paint::heading("Last hour"));
+    match &live {
+        Some(value) => {
+            let guard = &value["protection"];
+            let number = |key: &str| guard[key].as_u64().unwrap_or(0);
+            let refused = match number("refused") {
+                0 => paint::green("0 connections refused"),
+                n => paint::yellow(&format!("{n} connections refused")),
+            };
+            println!("  {refused}");
+            println!(
+                "  {} blocked by hand, {} blocked automatically {}",
+                number("blocked"),
+                number("banned"),
+                paint::dim("(porter blocks lists them)")
+            );
+        }
+        None => println!("  {}", paint::dim("Porter isn't running. Start it with: sudo systemctl start porter")),
+    }
+
+    println!("\n{}", paint::heading("Commands"));
+    for (command, what) in [
+        ("porter protect <level>", "Change the level: off, low, medium or high"),
+        ("porter block <ip>", "Block an address until it is unblocked"),
+        ("porter unblock <ip>", "Lift a block, automatic ones too"),
+        ("porter blocks", "List blocked addresses and the time left"),
+        ("porter protect", "Show this"),
+    ] {
+        println!("  {}  {what}", paint::bold(&format!("{command:<22}")));
+    }
     Ok(())
 }
 

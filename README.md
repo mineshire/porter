@@ -94,7 +94,7 @@ Commands that work only on the server:
 | `porter token list` | Show tokens and which clients are online |
 | `porter token revoke <name>` | Delete a token and disconnect its client |
 | `porter clients` | Show connected clients, their ping, tunnels and players |
-| `porter protect [off\|low\|medium\|high]` | Show or change the protection level |
+| `porter protect [off\|low\|medium\|high]` | Show the protection panel (also `porter protection`) or change the level |
 | `porter block <ip>` | Block an IP address |
 | `porter unblock <ip>` | Remove a block, including an automatic one |
 | `porter blocks` | List blocked addresses |
@@ -109,14 +109,18 @@ Commands that work only on the client:
 | `porter add udp <port> [--to <address>] [--name <name>]` | Forward a UDP port, such as voice chat |
 | `porter remove <name>` | Remove a tunnel |
 | `porter tunnels` | List tunnels with players, traffic and speed limits |
-| `porter motd on\|off <tunnel>` | Turn a Java tunnel's offline message on or off |
+| `porter motd [on\|off]` | Show, turn on or turn off the offline message |
 | `porter limit <tunnel> <speed>\|off` | Limit a tunnel's speed, like `20mbit` |
 
 Settings are stored in `/etc/porter/porter.json`.
 
+### Status
+
+`porter status` grades the link between client and server as Good, Fair or Poor from the last 12 pings (ping, jitter and lost pings) and estimates a player's in-game ping: their ping to the server machine plus the link's ping. Colours turn off when the output isn't a terminal or `NO_COLOR` is set.
+
 ### Protection
 
-The server limits how many connections one IP address may open. `porter protect` shows the level, `porter protect high` changes it:
+The server limits how many connections one IP address may open. `porter protect` (or `porter protection`) shows the current level, every level side by side, the last hour's refusals and blocks, and the commands. `porter protect high` changes the level:
 
 | Level | New connections per IP in 10 s | Open at once | Handshake time | Block |
 |---|---|---|---|---|
@@ -129,15 +133,15 @@ An address that opens more connections than allowed is blocked for the time in t
 
 ### Offline message
 
-`porter motd on <tunnel>` writes `/etc/porter/motd/<tunnel>/motd.json` on the client. While the client is disconnected or the Minecraft server is stopped, players see this message in their server list, and players who join are told the server is offline. Add a 64x64 `icon.png` next to it for a server icon. Edits go live within 10 seconds.
+`porter motd on` turns on one message for every Java tunnel of the client. While the client is disconnected or a Minecraft server is stopped, players see it in their server list, and players who join are told the server is offline. `porter motd` shows the files and a coloured preview.
 
-```json
-{
-  "description": { "text": "This server is offline.\nTry again later.", "color": "gray" },
-  "version": "Offline",
-  "maxPlayers": 0
-}
-```
+The files are in `/etc/porter/motd/` on the client:
+
+- `motd.txt`: the message. Paste a `server.properties` motd line or a MOTD maker's output as it is, for example `\u00a7aWelcome\n\u00a77Back soon`. `\u00a7`, `§` and `&` colour codes and `\n` work.
+- `motd.json`: `version`, shown in place of the player count, and `maxPlayers`.
+- `icon.png`: an optional 64x64 server icon.
+
+Edits go live within 10 seconds.
 
 ### Speed limits
 

@@ -3,6 +3,7 @@ mod pool;
 mod session;
 mod udp;
 
+use crate::health::Samples;
 use crate::config::{self, ClientConfig, Config, Tunnel};
 use crate::local;
 use crate::pump::Meter;
@@ -17,7 +18,7 @@ use tokio::sync::{watch, Notify};
 struct Status {
     connected: bool,
     since: Option<u64>,
-    rtt: Option<u64>,
+    health: Samples,
     error: Option<String>,
     registered: u64,
     results: HashMap<String, Option<String>>,
@@ -61,8 +62,13 @@ impl State {
         self.config.send_replace(config);
     }
 
-    fn rtt_now(&self) -> Option<u64> {
-        self.status.lock().unwrap().rtt
+    fn health_now(&self) -> (Option<u64>, Option<u64>, u64) {
+        let status = self.status.lock().unwrap();
+        (status.health.latest(), status.health.jitter(), status.health.lost_count())
+    }
+
+    fn lost_ping(&self) {
+        self.status.lock().unwrap().health.lost();
     }
 
     fn down_now(&self) -> Vec<String> {
@@ -86,8 +92,10 @@ impl State {
     fn disconnected(&self) {
         let mut status = self.status.lock().unwrap();
         status.connected = false;
-        status.since = None;
-        status.rtt = None;
+        if status.since.take().is_some() {
+            status.health.reconnects += 1;
+        }
+        status.health.clear();
     }
 
     fn registered(&self, results: Vec<Outcome>) {
@@ -100,7 +108,7 @@ impl State {
     }
 
     fn rtt(&self, ms: u64) {
-        self.status.lock().unwrap().rtt = Some(ms);
+        self.status.lock().unwrap().health.answered(ms);
     }
 
     fn answer(&self, command: &str) -> Value {
@@ -132,7 +140,6 @@ impl State {
                     "port": t.port,
                     "to": t.to,
                     "proxyProtocol": t.proxy_protocol,
-                    "motd": t.motd,
                     "limit": t.limit,
                     "error": status.results.get(&t.name).cloned().flatten(),
                     "meter": self.meter(&t.name).json(),
@@ -144,7 +151,12 @@ impl State {
             "server": config.server,
             "connected": status.connected,
             "since": status.since,
-            "rtt": status.rtt,
+            "rtt": status.health.latest(),
+            "jitter": status.health.jitter(),
+            "lost": status.health.lost_count(),
+            "reconnects": status.health.reconnects,
+            "motd": config.motd,
+            "down": *self.down.lock().unwrap(),
             "error": status.error,
             "registered": status.registered,
             "tunnels": tunnels,

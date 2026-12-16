@@ -214,12 +214,12 @@ fn players_reach_servers_behind_a_client() {
     assert_eq!(&buf[..n], b"voice packet");
 
     let status = client.expect(&["status"]);
-    assert!(status.contains("Connected to") && status.contains("play.test"), "{status}");
+    assert!(status.contains("● connected to") && status.contains("play.test"), "{status}");
     assert!(server.expect(&["clients"]).contains("home"));
     assert!(client.porter(&["add", "java", "play.test"]).1.contains("already"));
 
     server.expect(&["token", "revoke", "home"]);
-    client.until(&["status"], "Not connected");
+    client.until(&["status"], "not connected");
 }
 
 fn answer(java: u16, sent: &[u8]) -> String {
@@ -259,11 +259,13 @@ fn wildcards_offline_messages_blocks_and_limits() {
     sent.extend_from_slice(b"hi");
     assert_eq!(player(java, "deep.a.wild.test", b"hi", sent.len()), sent);
 
-    let on = client.expect(&["motd", "on", "wildcard.wild.test"]);
-    assert!(on.contains("motd.json"), "{on}");
-    let file = client.dir.join("motd/wildcard.wild.test/motd.json");
-    std::fs::write(&file, r#"{"description":"Gone fishing","maxPlayers":20}"#).unwrap();
-    client.expect(&["motd", "on", "wildcard.wild.test"]);
+    let on = client.expect(&["motd", "on"]);
+    assert!(on.contains("motd.txt") && on.contains("This server is offline."), "{on}");
+    std::fs::write(client.dir.join("motd/motd.txt"), "Gone\\u00a79fishing &a\\u015fimdi\n").unwrap();
+    std::fs::write(client.dir.join("motd/motd.json"), r#"{"maxPlayers":20}"#).unwrap();
+    let shown = client.expect(&["motd"]);
+    assert!(shown.contains("Gonefishing şimdi") && shown.contains("● on"), "{shown}");
+    client.expect(&["motd", "on"]);
 
     assert!(client.expect(&["limit", "wildcard.wild.test", "20mbit"]).contains("20 Mbit/s"));
     assert!(client.expect(&["tunnels"]).contains("20 Mbit/s"));
@@ -276,17 +278,19 @@ fn wildcards_offline_messages_blocks_and_limits() {
     server.expect(&["unblock", "127.0.0.1"]);
     assert!(server.porter(&["unblock", "127.0.0.1"]).1.contains("not blocked"));
 
-    assert!(server.expect(&["protect", "high"]).contains("high: 6 new connections"));
-    assert!(server.expect(&["status"]).contains("Protection high"));
+    let high = server.expect(&["protect", "high"]);
+    assert!(high.contains("Protection is now ● high") && high.contains("6 in 10 s"), "{high}");
+    assert!(server.expect(&["protection"]).contains("porter unblock <ip>"));
+    let status = server.expect(&["status"]);
+    assert!(status.contains("● high") && status.contains("Health"), "{status}");
     server.expect(&["protect", "off"]);
 
     let dead = format!("127.0.0.1:{}", free_port());
     client.expect(&["add", "java", "down.test", "--to", &dead]);
-    client.expect(&["motd", "on", "down.test"]);
     let mut asked = handshake_for("down.test", 1);
     asked.extend_from_slice(&[0x01, 0x00]);
     let deadline = Instant::now() + Duration::from_secs(30);
-    while !answer(java, &asked).contains("This server is offline") {
+    while !answer(java, &asked).contains("fishing") {
         assert!(Instant::now() < deadline, "the offline message never showed for a stopped Minecraft server");
         std::thread::sleep(Duration::from_millis(500));
     }
@@ -298,12 +302,12 @@ fn wildcards_offline_messages_blocks_and_limits() {
     let deadline = Instant::now() + Duration::from_secs(10);
     let offline = loop {
         let got = answer(java, &ping);
-        if got.contains("Gone fishing") || Instant::now() > deadline {
+        if got.contains("fishing") || Instant::now() > deadline {
             break got;
         }
         std::thread::sleep(Duration::from_millis(100));
     };
-    assert!(offline.contains("Gone fishing") && offline.contains(r#""max":20"#), "{offline}");
+    assert!(offline.contains("Gone§9fishing §aşimdi") && offline.contains(r#""max":20"#), "{offline}");
     assert!(answer(java, &handshake("x.wild.test")).contains("offline right now"));
     assert!(answer(java, &handshake("nobody.test")).contains("No server is linked"));
 }

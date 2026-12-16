@@ -25,7 +25,7 @@ pub struct Peer {
     pub since: u64,
     pub key: [u8; 8],
     pub udp_addr: Mutex<Option<SocketAddr>>,
-    pub rtt: Mutex<Option<u64>>,
+    pub health: Mutex<(Option<u64>, Option<u64>, u64)>,
     pub down: Mutex<Vec<String>>,
     pub tunnels: Mutex<Vec<Live>>,
     pub out: mpsc::UnboundedSender<Msg>,
@@ -43,7 +43,7 @@ impl Peer {
             since,
             key: crate::auth::random::<8>(),
             udp_addr: Mutex::new(None),
-            rtt: Mutex::new(None),
+            health: Mutex::new((None, None, 0)),
             down: Mutex::new(Vec::new()),
             tunnels: Mutex::new(Vec::new()),
             out,
@@ -133,8 +133,8 @@ async fn control(stream: TcpStream, addr: SocketAddr, name: String, hub: Arc<Hub
                     let results = hub.register(&peer, tunnels).await;
                     let _ = peer.out.send(Msg::Registered { results, udp_key: crate::auth::hex(&peer.key) });
                 }
-                Ok(Ok(Msg::Ping { at, rtt, down })) => {
-                    *peer.rtt.lock().unwrap() = rtt;
+                Ok(Ok(Msg::Ping { at, rtt, jitter, lost, down })) => {
+                    *peer.health.lock().unwrap() = (rtt, jitter, lost);
                     *peer.down.lock().unwrap() = down;
                     let _ = peer.out.send(Msg::Pong { at });
                 }

@@ -1,6 +1,6 @@
-use crate::config::Level;
+use super::paint;
+use crate::health::{self, Grade};
 use crate::limit;
-use crate::local;
 use serde_json::Value;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -42,32 +42,49 @@ pub fn left(secs: u64) -> String {
     }
 }
 
-fn speed(tunnel: &Value) -> String {
-    tunnel["limit"].as_u64().map(limit::shown).unwrap_or_else(|| "-".to_string())
-}
-
-fn protection(value: &Value) {
-    let guard = &value["protection"];
-    let Ok(level) = serde_json::from_value::<Level>(guard["level"].clone()) else { return };
-    println!("Protection {}", super::guard::rules_line(level));
-    let number = |key: &str| guard[key].as_u64().unwrap_or(0);
-    println!(
-        "  {} blocked by hand, {} blocked automatically, {} connections refused in the last hour",
-        number("blocked"),
-        number("banned"),
-        number("refused")
-    );
-}
-
 pub fn table(rows: &[Vec<String>]) {
     let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
-    let widths: Vec<usize> = (0..columns)
-        .map(|c| rows.iter().filter_map(|r| r.get(c)).map(|s| s.chars().count()).max().unwrap_or(0))
-        .collect();
-    for row in rows {
-        let line: Vec<String> = row.iter().enumerate().map(|(c, cell)| format!("{cell:<width$}", width = widths[c])).collect();
-        println!("  {}", line.join("  ").trim_end());
+    let widths: Vec<usize> =
+        (0..columns).map(|c| rows.iter().filter_map(|r| r.get(c)).map(|s| paint::width(s)).max().unwrap_or(0)).collect();
+    for (index, row) in rows.iter().enumerate() {
+        let line: Vec<String> = row
+            .iter()
+            .enumerate()
+            .map(|(c, cell)| format!("{cell}{}", " ".repeat(widths[c].saturating_sub(paint::width(cell)))))
+            .collect();
+        let line = line.join("  ").trim_end().to_string();
+        println!("  {}", if index == 0 { paint::dim(&line) } else { line });
     }
+}
+
+pub fn label(name: &str) -> String {
+    paint::dim(&format!("{name:<12}"))
+}
+
+pub fn grade(value: &Value) -> Option<Grade> {
+    let rtt = value["rtt"].as_u64()?;
+    Some(health::grade(rtt, value["jitter"].as_u64().unwrap_or(0), value["lost"].as_u64().unwrap_or(0)))
+}
+
+pub fn health(value: &Value) -> String {
+    let Some(grade) = grade(value) else { return paint::dim("measuring, ready within 20 seconds") };
+    let rtt = value["rtt"].as_u64().unwrap_or(0);
+    let word = match grade {
+        Grade::Good => paint::green("● Good"),
+        Grade::Fair => paint::yellow("● Fair"),
+        Grade::Poor => paint::red("● Poor"),
+    };
+    let jitter = value["jitter"].as_u64().map(|j| format!(", jitter {j} ms")).unwrap_or_default();
+    let lost = match value["lost"].as_u64().unwrap_or(0) {
+        0 => ", no lost pings".to_string(),
+        n => paint::yellow(&format!(", {n} of the last 12 pings lost")),
+    };
+    format!("{word}  {} ms{jitter}{lost}", paint::bold(&rtt.to_string()))
+}
+
+pub fn in_game(value: &Value) -> Option<String> {
+    let rtt = value["rtt"].as_u64()?;
+    Some(format!("≈ your players' ping to the server + {} ms", paint::bold(&rtt.to_string())))
 }
 
 fn text(value: &Value, key: &str) -> String {
@@ -76,6 +93,10 @@ fn text(value: &Value, key: &str) -> String {
 
 fn count(value: &Value, key: &str) -> u64 {
     value["meter"][key].as_u64().unwrap_or(0)
+}
+
+fn speed(tunnel: &Value) -> String {
+    tunnel["limit"].as_u64().map(|l| paint::cyan(&limit::shown(l))).unwrap_or_else(|| paint::dim("-"))
 }
 
 fn address(tunnel: &Value) -> String {
@@ -87,51 +108,40 @@ fn address(tunnel: &Value) -> String {
 
 fn players(tunnel: &Value) -> String {
     match tunnel["error"].as_str() {
-        Some(error) => format!("refused: {error}"),
-        None => count(tunnel, "players").to_string(),
-    }
-}
-
-pub fn status() -> Result<(), String> {
-    let value = local::ask("status")?;
-    match value["role"].as_str() {
-        Some("server") => {
-            println!(
-                "Porter server: clients on {}, Java players on {}",
-                text(&value, "listen"),
-                text(&value, "javaListen")
-            );
-            protection(&value);
-            clients_of(&value);
-            Ok(())
-        }
-        Some("client") => {
-            client(&value);
-            Ok(())
-        }
-        _ => Err(text(&value, "error")),
+        Some(error) => paint::red(&format!("refused: {error}")),
+        None => match count(tunnel, "players") {
+            0 => paint::dim("0"),
+            n => paint::green(&n.to_string()),
+        },
     }
 }
 
 pub fn clients_of(value: &Value) {
     let clients = value["clients"].as_array().cloned().unwrap_or_default();
     if clients.is_empty() {
-        println!("\nNo clients connected. Make a token for one with: porter token new <name>");
+        println!("\n{}", paint::dim("No clients connected. Make a token for one with: porter token new <name>"));
         return;
     }
     for client in clients {
-        let rtt = client["rtt"].as_u64().map(|ms| format!(", {ms} ms")).unwrap_or_default();
         println!(
-            "\n{}  from {}, connected for {}{rtt}",
-            text(&client, "name"),
-            text(&client, "addr"),
-            ago(client["since"].as_u64().unwrap_or(0))
+            "\n{}  {}",
+            paint::bold(&text(&client, "name")),
+            paint::dim(&format!(
+                "from {}, connected for {}",
+                text(&client, "addr"),
+                ago(client["since"].as_u64().unwrap_or(0))
+            ))
         );
+        println!("  {}{}", label("Health"), health(&client));
+        if let Some(line) = in_game(&client) {
+            println!("  {}{line}", label("In game"));
+        }
         let tunnels = client["tunnels"].as_array().cloned().unwrap_or_default();
         if tunnels.is_empty() {
-            println!("  No tunnels.");
+            println!("  {}", paint::dim("No tunnels."));
             continue;
         }
+        println!();
         let mut rows =
             vec![vec!["TUNNEL".into(), "ADDRESS".into(), "PLAYERS".into(), "IN".into(), "OUT".into(), "LIMIT".into()]];
         for tunnel in &tunnels {
@@ -148,25 +158,16 @@ pub fn clients_of(value: &Value) {
     }
 }
 
-fn client(value: &Value) {
-    let server = text(value, "server");
-    if value["connected"].as_bool() == Some(true) {
-        let rtt = value["rtt"].as_u64().map(|ms| format!(", {ms} ms")).unwrap_or_default();
-        println!("Connected to {server} for {}{rtt}", ago(value["since"].as_u64().unwrap_or(0)));
-    } else if server.is_empty() {
-        println!("Not linked to a server. Run: porter connect <address> --token <token>");
-    } else {
-        println!("Not connected to {server}: {}", text(value, "error"));
-    }
-    tunnels_of(value);
-}
-
 pub fn tunnels_of(value: &Value) {
     let tunnels = value["tunnels"].as_array().cloned().unwrap_or_default();
     if tunnels.is_empty() {
-        println!("\nNo tunnels yet. Add one with: porter add java <hostname>");
+        println!("\n{}", paint::dim("No tunnels yet. Add one with: porter add java <hostname>"));
         return;
     }
+    let down: Vec<String> = value["down"]
+        .as_array()
+        .map(|d| d.iter().filter_map(|n| n.as_str().map(String::from)).collect())
+        .unwrap_or_default();
     println!();
     let mut rows = vec![vec![
         "NAME".into(),
@@ -178,12 +179,16 @@ pub fn tunnels_of(value: &Value) {
         "LIMIT".into(),
     ]];
     for tunnel in &tunnels {
+        let name = text(tunnel, "name");
         let mut to = text(tunnel, "to");
         if tunnel["proxyProtocol"].as_bool() == Some(true) {
             to.push_str(" (proxy protocol)");
         }
+        if down.contains(&name) {
+            to = format!("{to} {}", paint::red("stopped"));
+        }
         rows.push(vec![
-            text(tunnel, "name"),
+            name,
             address(tunnel),
             to,
             players(tunnel),
