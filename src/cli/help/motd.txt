@@ -17,8 +17,13 @@ Files:
       output as it is. \u00a7 and § codes (like \u00a79), & codes (like &9)
       and \n for the second line work. A JSON text component works too
   /etc/porter/motd/motd.json
-      "version": shown in place of the player count [default: Offline]
-      "maxPlayers": the number after the slash [default: 0]
+      The right side of the server list entry:
+        "version"      text shown with the client's red cross, colour codes
+                       work [default: Offline]
+        "showPlayers"  true shows online/maxPlayers with ping bars in its
+                       place; the cross is the game's own and can't change
+        "online", "maxPlayers"  the two numbers [default: 0]
+        "hover"        lines shown when the pointer is on the player count
   /etc/porter/motd/icon.png
       Optional server icon, a 64x64 PNG
 

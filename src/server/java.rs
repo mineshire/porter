@@ -35,6 +35,7 @@ async fn refuse(stream: &mut TcpStream, next: i32, text: &str) {
 async fn offline(stream: &mut TcpStream, handshake: &Handshake, hub: &Hub, linked: bool) {
     match hub.motd(&handshake.host) {
         Some(status) if handshake.next == STATUS => {
+            let status = minecraft::with_protocol(&status, handshake.protocol);
             let _ = timeout(STATUS_WAIT, minecraft::answer_status(stream, &status)).await;
             let _ = stream.shutdown().await;
         }

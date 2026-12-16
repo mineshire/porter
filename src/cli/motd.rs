@@ -58,13 +58,15 @@ fn overview(config: &ClientConfig) {
     };
     let rows = [
         (motd::TEXT, "the message. Paste a server.properties motd line as it is", mark(exists(motd::TEXT), "missing")),
-        (motd::SETTINGS, "\"version\" shown in place of the player count, \"maxPlayers\"", mark(exists(motd::SETTINGS), "default")),
+        (motd::SETTINGS, "the right side: version text or player count, hover lines", mark(exists(motd::SETTINGS), "default")),
         (motd::ICON, "optional 64x64 server icon", icon),
     ];
     for (name, what, state) in rows {
         println!("  {}  {:<62} {state}", paint::bold(&format!("{name:<9}")), what);
     }
-    println!("  {}", paint::dim("Codes that work: \\u00a7 and § (like \\u00a79), & (like &9), \\n for the second line."));
+    println!("  {}", paint::dim("Codes that work in both: \\u00a7 and § (like \\u00a79), & (like &9); \\n for the second line."));
+    println!("  {}", paint::dim("motd.json: \"version\" (text, red ✗ next to it), \"showPlayers\": true (online/maxPlayers"));
+    println!("  {}", paint::dim("with ping bars instead), \"online\", \"maxPlayers\", \"hover\" (lines shown on hover)."));
 
     if exists(motd::TEXT) {
         match motd::load() {
@@ -74,6 +76,7 @@ fn overview(config: &ClientConfig) {
                 for line in preview(&status["description"]).lines() {
                     println!("  {line}");
                 }
+                right_side(&status);
             }
             Err(error) => println!("\n  {}", paint::red(&error)),
         }
@@ -83,6 +86,24 @@ fn overview(config: &ClientConfig) {
     println!("  {}  Turn it on; writes starting files if they are missing", paint::bold("porter motd on "));
     println!("  {}  Turn it off; the files stay", paint::bold("porter motd off"));
     println!("  {}  Show this", paint::bold("porter motd    "));
+}
+
+fn right_side(status: &Value) {
+    let players = &status["players"];
+    let count = |key: &str| players[key].as_u64().unwrap_or(0);
+    let side = if status["version"]["protocol"] == 0 {
+        format!("{}/{} {}", count("online"), count("max"), paint::green("▂▄▆█"))
+    } else {
+        let version = status["version"]["name"].as_str().unwrap_or("");
+        format!("{} {}", preview(&Value::String(version.to_string())), paint::red("✗"))
+    };
+    println!("  {}{side}", paint::dim("Right side: "));
+    if let Some(lines) = players["sample"].as_array().filter(|l| !l.is_empty()) {
+        println!("  {}", paint::dim("On hover:"));
+        for line in lines {
+            println!("    {}", preview(&line["name"]));
+        }
+    }
 }
 
 fn colour(code: char) -> Option<&'static str> {

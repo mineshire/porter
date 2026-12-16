@@ -138,7 +138,17 @@ An address that opens more connections than allowed is blocked for the time in t
 The files are in `/etc/porter/motd/` on the client:
 
 - `motd.txt`: the message. Paste a `server.properties` motd line or a MOTD maker's output as it is, for example `\u00a7aWelcome\n\u00a77Back soon`. `\u00a7`, `§` and `&` colour codes and `\n` work.
-- `motd.json`: `version`, shown in place of the player count, and `maxPlayers`.
+- `motd.json`: the right side of the entry. `version` is the text next to the game's red cross (colour codes work); `"showPlayers": true` shows `online`/`maxPlayers` with ping bars instead; `hover` holds lines shown on the player count.
+
+```json
+{
+  "version": "&cOffline",
+  "showPlayers": false,
+  "online": 0,
+  "maxPlayers": 0,
+  "hover": ["&7Back soon"]
+}
+```
 - `icon.png`: an optional 64x64 server icon.
 
 Edits go live within 10 seconds.

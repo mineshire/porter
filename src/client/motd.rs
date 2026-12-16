@@ -13,7 +13,14 @@ pub const TEXT: &str = "motd.txt";
 pub const SETTINGS: &str = "motd.json";
 pub const ICON: &str = "icon.png";
 pub const TEXT_TEMPLATE: &str = "\\u00a77This server is offline.\\n\\u00a78Try again later.\n";
-pub const SETTINGS_TEMPLATE: &str = "{\n  \"version\": \"Offline\",\n  \"maxPlayers\": 0\n}\n";
+pub const SETTINGS_TEMPLATE: &str = r#"{
+  "version": "&cOffline",
+  "showPlayers": false,
+  "online": 0,
+  "maxPlayers": 0,
+  "hover": []
+}
+"#;
 const LARGEST: usize = 32767;
 const CHECK: Duration = Duration::from_secs(10);
 const PROBE: Duration = Duration::from_secs(2);
@@ -21,16 +28,22 @@ const CODES: &str = "0123456789abcdefklmnorABCDEFKLMNOR";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Settings {
+pub struct Settings {
     #[serde(default = "offline")]
-    version: String,
+    pub version: String,
     #[serde(default)]
-    max_players: u32,
+    pub show_players: bool,
+    #[serde(default)]
+    pub online: u32,
+    #[serde(default)]
+    pub max_players: u32,
+    #[serde(default)]
+    pub hover: Vec<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { version: offline(), max_players: 0 }
+        Settings { version: offline(), show_players: false, online: 0, max_players: 0, hover: Vec::new() }
     }
 }
 
@@ -50,6 +63,10 @@ pub fn decode(text: &str) -> Value {
             return component;
         }
     }
+    Value::String(plain(text))
+}
+
+pub fn plain(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
@@ -73,7 +90,7 @@ pub fn decode(text: &str) -> Value {
             _ => out.push(c),
         }
     }
-    Value::String(out)
+    out
 }
 
 pub fn load() -> Result<String, String> {
@@ -82,9 +99,14 @@ pub fn load() -> Result<String, String> {
     let text = std::fs::read_to_string(&path)
         .map_err(|e| format!("Can't read {}: {e}. Make it again with: porter motd on", path.display()))?;
     let settings = settings(&dir.join(SETTINGS))?;
+    let sample: Vec<Value> = settings
+        .hover
+        .iter()
+        .map(|line| json!({ "name": plain(line), "id": "00000000-0000-0000-0000-000000000000" }))
+        .collect();
     let mut status = json!({
-        "version": { "name": settings.version, "protocol": -1 },
-        "players": { "max": settings.max_players, "online": 0 },
+        "version": { "name": plain(&settings.version), "protocol": if settings.show_players { 0 } else { -1 } },
+        "players": { "max": settings.max_players, "online": settings.online, "sample": sample },
         "description": decode(&text),
     });
     if let Some(icon) = icon(&dir.join(ICON))? {
@@ -97,7 +119,7 @@ pub fn load() -> Result<String, String> {
     Ok(status)
 }
 
-fn settings(path: &Path) -> Result<Settings, String> {
+pub fn settings(path: &Path) -> Result<Settings, String> {
     match std::fs::read_to_string(path) {
         Ok(text) => serde_json::from_str(&text).map_err(|e| format!("{} is not valid: {e}", path.display())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
@@ -204,6 +226,7 @@ mod tests {
     fn the_templates_read_back() {
         assert_eq!(decode(TEXT_TEMPLATE), Value::String("§7This server is offline.\n§8Try again later.".into()));
         let settings: Settings = serde_json::from_str(SETTINGS_TEMPLATE).unwrap();
-        assert_eq!(settings.version, "Offline");
+        assert_eq!(plain(&settings.version), "§cOffline");
+        assert!(!settings.show_players);
     }
 }

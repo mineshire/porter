@@ -6,6 +6,7 @@ const MAX_PACKET: usize = 4096;
 pub struct Handshake {
     pub host: String,
     pub next: i32,
+    pub protocol: i32,
     pub raw: Vec<u8>,
 }
 
@@ -42,7 +43,8 @@ async fn frame(stream: &mut (impl AsyncRead + Unpin)) -> io::Result<(Vec<u8>, us
 pub async fn read(stream: &mut (impl AsyncRead + Unpin)) -> io::Result<Handshake> {
     let (raw, start) = frame(stream).await?;
     let (host, next) = parse(&raw[start..]).ok_or_else(|| bad("not a Minecraft handshake"))?;
-    Ok(Handshake { host, next, raw })
+    let protocol = protocol(&raw[start..]).unwrap_or(0);
+    Ok(Handshake { host, next, protocol, raw })
 }
 
 pub async fn answer_status(stream: &mut (impl AsyncRead + AsyncWrite + Unpin), status: &str) -> io::Result<()> {
@@ -71,6 +73,21 @@ pub fn parse(body: &[u8]) -> Option<(String, i32)> {
     at += 2;
     let next = varint(body, &mut at)?;
     Some((normalize(host), next))
+}
+
+fn protocol(body: &[u8]) -> Option<i32> {
+    let mut at = 0;
+    varint(body, &mut at)?;
+    varint(body, &mut at)
+}
+
+pub fn with_protocol(status: &str, protocol: i32) -> String {
+    let Ok(mut value) = serde_json::from_str::<serde_json::Value>(status) else { return status.to_string() };
+    if value["version"]["protocol"] != 0 {
+        return status.to_string();
+    }
+    value["version"]["protocol"] = protocol.into();
+    value.to_string()
 }
 
 pub fn normalize(host: &str) -> String {
@@ -163,6 +180,7 @@ mod tests {
         let read = read(&mut bytes.as_slice()).await.unwrap();
         assert_eq!(read.host, "survival.example.com");
         assert_eq!(read.next, 2);
+        assert_eq!(read.protocol, 769);
         assert_eq!(read.raw, bytes);
     }
 
@@ -199,6 +217,14 @@ mod tests {
         let (pong, start) = frame(&mut player).await.unwrap();
         assert_eq!(&pong[start..], &[0x01, 1, 2, 3, 4, 5, 6, 7, 8]);
         served.await.unwrap().unwrap();
+    }
+
+    #[test]
+    fn a_status_asking_for_the_players_protocol_gets_it() {
+        let shown = with_protocol(r#"{"version":{"name":"x","protocol":0}}"#, 769);
+        assert!(shown.contains(r#""protocol":769"#));
+        let kept = r#"{"version":{"name":"x","protocol":-1}}"#;
+        assert_eq!(with_protocol(kept, 769), kept);
     }
 
     #[test]

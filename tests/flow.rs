@@ -296,6 +296,27 @@ fn wildcards_offline_messages_blocks_and_limits() {
     }
     assert!(answer(java, &handshake("down.test")).contains("offline right now"));
 
+    std::fs::write(
+        client.dir.join("motd/motd.json"),
+        r#"{"version":"&cKapali","showPlayers":true,"online":3,"maxPlayers":20,"hover":["&aSoon back"]}"#,
+    )
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let counted = loop {
+        let got = answer(java, &asked);
+        if got.contains(r#""protocol":769"#) {
+            break got;
+        }
+        assert!(Instant::now() < deadline, "the player count never showed: {got}");
+        std::thread::sleep(Duration::from_millis(500));
+    };
+    assert!(counted.contains(r#""online":3"#) && counted.contains("§aSoon back") && counted.contains("§cKapali"), "{counted}");
+    std::fs::write(client.dir.join("motd/motd.json"), r#"{"maxPlayers":20}"#).unwrap();
+    while !answer(java, &asked).contains(r#""protocol":-1"#) {
+        assert!(Instant::now() < deadline + Duration::from_secs(30), "the version text never came back");
+        std::thread::sleep(Duration::from_millis(500));
+    }
+
     client.stop();
     let mut ping = handshake_for("x.wild.test", 1);
     ping.extend_from_slice(&[0x01, 0x00]);
