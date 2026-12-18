@@ -84,6 +84,7 @@ Commands that work on both sides:
 | `porter status` | Show the connection, tunnels and players |
 | `porter logs [--follow]` | Show Porter's log |
 | `porter uninstall [--keep-settings]` | Remove Porter and its settings, tokens and tunnels after asking `[y/N]`; `--keep-settings` keeps them |
+| `porter update [--now]` | Install the newest version now; `--now` also updates while players are connected |
 | `porter run` | Run in the foreground (systemd does this) |
 | `porter version` | Show the version |
 | `porter help` | Show help |
@@ -107,8 +108,8 @@ Commands that work only on the client:
 |---|---|
 | `porter connect <address> --token <token>` | Link this machine to a Porter server |
 | `porter add java <hostname> [--to <address>] [--name <name>] [--limit <speed>] [--proxy-protocol]` | Send Java players who join at `<hostname>` to a server here; `*.example.com` catches every name under it |
-| `porter add bedrock <port> [--to <address>] [--name <name>]` | Send Bedrock players on UDP `<port>` to a server here |
-| `porter add udp <port> [--to <address>] [--name <name>]` | Forward a UDP port, such as voice chat |
+| `porter add bedrock <port> [--to <address>] [--name <name>] [--limit <speed>]` | Send Bedrock players on UDP `<port>` to a server here |
+| `porter add udp <port> [--to <address>] [--name <name>] [--limit <speed>]` | Forward a UDP port, such as voice chat |
 | `porter remove <name>` | Remove a tunnel |
 | `porter tunnels` | List tunnels with players, traffic and speed limits |
 | `porter motd [on\|off]` | Show, turn on or turn off the offline message |
@@ -139,7 +140,7 @@ An address that opens more connections than allowed is blocked for the time in t
 
 The files are in `/etc/porter/motd/` on the client:
 
-- `motd.txt`: the message. Paste a `server.properties` motd line or a MOTD maker's output as it is, for example `\u00a7aWelcome\n\u00a77Back soon`. `\u00a7`, `§` and `&` colour codes and `\n` work.
+- `motd.txt`: the message. Paste a `server.properties` motd line or a MOTD maker's output as it is, for example `\u00a7aWelcome\n\u00a77Back soon`. `\u00a7`, `§` and `&` colour codes and `\n` work, and so does a JSON text component.
 - `motd.json`: the right side of the entry. `version` is the text next to the game's red cross (colour codes work); `"showPlayers": true` shows `online`/`maxPlayers` with ping bars instead; `hover` holds lines shown on the player count.
 
 ```json
@@ -157,7 +158,11 @@ Edits go live within 10 seconds.
 
 ### Speed limits
 
-`porter limit <tunnel> 20mbit` caps a tunnel's speed in each direction, shared by all of its players. Speeds are written as `kbit`, `mbit` or `gbit` (bits per second) or `kb`, `mb` or `gb` (bytes per second). Java traffic waits; UDP packets over the limit are dropped.
+`porter limit <tunnel> 20mbit` caps a tunnel's speed in each direction, shared by all of its players. Speeds are written as `kbit`, `mbit` or `gbit` (bits per second) or `kb`, `mb` or `gb` (bytes per second). Java traffic waits; UDP packets over the limit are dropped. The lowest limit is `64kbit`.
+
+### Updates
+
+Porter checks for a new version a minute after it starts and then every 6 hours. It downloads the new program, checks its signature and installs it only when no players are connected; systemd then starts the new version. `porter update` does the same right away, but refuses while players are connected unless you add `--now`. A program outside `/usr/local/lib/porter`, such as your own `cargo build`, doesn't update itself.
 
 ### About `--proxy-protocol`
 
