@@ -8,10 +8,12 @@
 
 ---
 
-It is a ready-to-use infrastructure that allows you to easily set up a reverse proxy infrastructure within your own ecosystem. You can install it on a VPS or any device with a public IP address and set it up on your local device to create a bridge between them.
+Porter links a Minecraft server at home to a VPS. Players join through the VPS's public address, and the home side connects out to it, so you don't open any ports on your home router.
 
-- **server** runs on the VPS
-- **client** runs next to Minecraft. Your own local device.
+One program has two roles:
+
+- **server** runs on the VPS, or any machine with a public IP address
+- **client** runs on the machine with your Minecraft server, such as a Raspberry Pi or a home PC
 
 ## Install
 
@@ -27,7 +29,7 @@ Run this command on the device that runs your Minecraft server:
 curl -fsSL https://mineshire.com/p/install.sh | sudo sh -s -- --client
 ```
 
-If you do not add `--server` or `--client`, the installer asks you which one you want. It downloads the correct build for your processor, verifies its SHA-256, installs it to `/usr/local/bin/porter` and starts the `porter` systemd service. If ufw or firewalld is active on the server, it can open the required ports for you. If your provider has its own firewall in its panel, you need to open the ports there yourself.
+If you do not add `--server` or `--client`, the installer asks you which one you want. It downloads the correct build for your processor, verifies its SHA-256, installs it to `/usr/local/lib/porter/porter` with the `porter` command linked in `/usr/local/bin`, and starts the `porter` systemd service. If ufw or firewalld is active on the server, it can open the required ports for you. If your provider has its own firewall in its panel, you need to open the ports there yourself.
 
 You can install a specific version with `PORTER_VERSION`, for example `PORTER_VERSION=P26.1212.1`. Running the installer again on a device that already has Porter replaces only the program and keeps your settings, tokens and tunnels. If the newest version is already installed, it changes nothing.
 
