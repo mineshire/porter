@@ -160,10 +160,6 @@ Edits go live within 10 seconds.
 
 `porter limit <tunnel> 20mbit` caps a tunnel's speed in each direction, shared by all of its players. Speeds are written as `kbit`, `mbit` or `gbit` (bits per second) or `kb`, `mb` or `gb` (bytes per second). Java traffic waits; UDP packets over the limit are dropped. The lowest limit is `64kbit`.
 
-### Updates
-
-Porter checks for a new version a minute after it starts and then every 6 hours. It downloads the new program, checks its signature and installs it only when no players are connected; systemd then starts the new version. `porter update` does the same right away, but refuses while players are connected unless you add `--now`. A program outside `/usr/local/lib/porter`, such as your own `cargo build`, doesn't update itself.
-
 ### About `--proxy-protocol`
 
 This flag adds a PROXY protocol v2 header to every Java connection, so your Minecraft server receives the real IP address of each player. Your Minecraft server, or the proxy in front of it, must be configured to accept this header. Otherwise players cannot join.
