@@ -1,6 +1,6 @@
 # Contributing to Porter
 
-Thanks for helping out. Bug reports, fixes and new ideas are all welcome.
+Thanks for helping out with Porter.
 
 ## Before you start
 
