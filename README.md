@@ -175,3 +175,7 @@ cargo build --release --target x86_64-unknown-linux-musl
 CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
   cargo build --release --target aarch64-unknown-linux-musl
 ```
+
+## Contributing
+
+Bug reports and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before you start. Found a security problem? Don't open an issue: follow [SECURITY.md](SECURITY.md).
